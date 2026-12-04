@@ -12,6 +12,7 @@ import { listen, percentile, type Outcome, type Turn } from "../game/listen";
 import { progress, starsFor } from "../game/progress";
 import { sfx } from "../game/sfx";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment, type WordResult } from "../reading/align";
+import { followArea } from "./area";
 import { clear, h, icon } from "./dom";
 import { mapScreen, stars } from "./map";
 import { openPractice } from "./practice";
@@ -336,6 +337,11 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     ),
   );
   setAction();
+  const offArea = followArea(() => {
+    // The result sheet may cover the stage; keep the framing used while reading.
+    if (state === "result") return null;
+    return { top: 72, bottom: window.innerHeight - parchment.offsetHeight - 22 };
+  }, [parchment]);
   if (app.replay) hint.textContent = "Mode replay: suara diambil dari file WAV, bukan mikrofon.";
 
   return () => {
@@ -347,6 +353,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     app.stage.clearFriend();
     window.removeEventListener("keydown", onKey);
     offModel();
+    offArea();
   };
 }
 
