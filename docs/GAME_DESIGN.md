@@ -1,5 +1,7 @@
 # Game design (Godot 4)
 
+Status 2026-12-01: implemented in `godot/` with the moodboard story (wizard cat, ghouls, 3 forest stages, two friends to free). The built flow and rules are in `godot/README.md`. This file keeps the original design intent.
+
 Name: SpellSpeak. Wizard apprentice trains pronunciation by casting words at monsters. Content is hard English sounds for Indonesian learners. No Harry Potter names, spells, or characters.
 
 ## Core loop (one round, about 20 seconds)
