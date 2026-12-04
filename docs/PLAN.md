@@ -44,6 +44,17 @@ Numbers live only in `results/*.json`. Do not copy them here.
 - [ ] NB06 results report: run after the notebooks above.
 - [ ] `backend/bench_rtf.py` on the weakest laptop (P1 gate).
 
+## Status 2026-12-01
+- Jalur A real: `backend/jalur_a.py`, sherpa onnx streaming zipformer, partial text while the player speaks.
+- Jalur B real: `backend/jalur_b.py`, wav2vec2 phonemes in a worker process, scored with `per.py`. `server.py` no longer sends mock unless started with `--mock`.
+- End to end checked with `python server.py --replay <wav>` (test mode that plays a WAV instead of the mic). Live mic play by Dian: [TO FILL].
+- Godot game rebuilt from the moodboard: title, 3 stages, bosses, souls, ending, per stage summary, attempt log. See `godot/README.md`.
+- Open finding to check in NB01: the phoneme model sometimes uses symbols that differ from the espeak en-us targets (for example `r` vs `ɹ`, `iː` vs `i`). This can raise PER for speech that sounds close. Decide on a documented normalization before using PER in the report.
+- Play test feedback (Dian, 2026-12-01): too many unfair looking fizzles. Fixed: score on the best matching span, focus sound rule, Words and Sounds lines with an explanation, Listen button (espeak-ng), Close pushback, word swap after 3 misses, stage order by difficulty, quiet mic hint.
+- Trust test ready: `backend/label_clips.py` (blind human labels) and `backend/trust_eval.py` (model vs humans, three variants). Needs labels from at least 2 people. See docs/TRUST_TEST.md. Decision rules must be written there before running.
+- Next design step (agreed direction, not started): level map with 1 to 3 stars per level plus a small 2D walkable forest. Desktop only; mobile is future work because the models run in the Python backend.
+- Still open: NB01, NB03, NB04 runs, trust test labels, PER bucket calibration, 5 real user tests, report. Final deadline about 2026-12-15 per Dian (confirm).
+
 ## Backend status (2026-10-23)
 - P5 VAD endpoint: implemented (Silero VAD, hesitation, timeout) and wired to the mic in `backend/server.py`. Parameters in `backend/vad_config.json` are UNCALIBRATED placeholders. Test for "endpoint never uses ASR text" is `backend/test_endpointer.py` (audio-only signatures, no ASR imports). Verified with a real mic by Dian: [TO FILL].
 - Utterance audio is kept in memory (`Session.utterance`) for Jalur B. Not processed yet.

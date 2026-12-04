@@ -6,16 +6,25 @@ Panduan singkat untuk dibaca ulang. Detail eksperimen ada di `docs/NOTEBOOKS.md`
 
 ```powershell
 cd backend
-python per.py                      # selftest PER, harus print "per.py selftest OK"
 pip install -r requirements.txt
-python server.py                   # mock backend di ws://127.0.0.1:8765
+python download_models.py          # sekali saja, butuh internet. Setelah ini app jalan offline
+python per.py                      # selftest PER, harus print "per.py selftest OK"
+python -m pytest -q                # semua test
+python server.py                   # backend asli di ws://127.0.0.1:8765
 ```
 
-Lalu buka folder `godot/` di Godot 4.x, tekan Run, tekan Cast.
+Tunggu sampai muncul `SpellSpeak backend (real)` (load model butuh waktu). Lalu buka folder `godot/` di Godot 4.3 atau lebih baru, tekan Run, Press Start, lalu tekan Space dan ucapkan kata di atas ghoul.
 
-Status backend sekarang (parsial):
-- NYATA: mic (sounddevice, 16 kHz mono) dan endpoint dari Silero VAD. Pesan `endpoint` tidak punya `"mock"`.
-- MOCK: `ready`, `partial`, `score`. Semuanya membawa `"mock": true` dan bukan hasil.
+Status backend sekarang:
+- NYATA: mic, endpoint Silero VAD, Jalur A (`partial`, zipformer streaming), Jalur B (`score`, wav2vec2 fonem + `per.py`).
+- `python server.py --mock`: hanya untuk kerja UI tanpa model. `partial` dan `score` palsu dan membawa `"mock": true`.
+- Threshold damage di `godot/scripts/config.gd` dan parameter VAD masih PLACEHOLDER.
+
+Cek Jalur A dari file: `python jalur_a.py file.wav` mencetak teks partial selagi audio mengalir.
+
+Tes kepercayaan model (lihat `docs/TRUST_TEST.md`): tiap pelabel menjalankan `python label_clips.py --labeler L1`, lalu `python trust_eval.py` menulis `results/trust_eval.json`.
+
+Server kedua untuk tes tanpa mengganggu server utama: `$env:SPELLSPEAK_PORT=8766; python server.py --replay clip.wav`, lalu Godot dengan argumen `-- --port=8766`.
 
 Cara cek endpoint dengan mic asli: jalankan `python server.py`, tekan Cast, ucapkan satu kata, lalu diam.
 Setelah diam melebihi `hesitation_ms`, `endpoint` terkirim. Kalau tidak ada suara sama sekali sampai `timeout_s`,

@@ -10,6 +10,8 @@ Every number in the report must come from a file in this folder. Each file is wr
 | `NB00_words_validation.csv` | `kaggle/NB00_setup.ipynb` | For each word in `backend/words.json`: its IPA, tokens missing from the model vocabulary, and whether the word is usable |
 | `NB02_scratch_kws.json` | `kaggle/NB02_scratch_kws.ipynb` | Metrics of the small network trained from scratch. One seed, one run |
 
+| `trust_eval.json`, `trust_eval_per_clip.csv` | `backend/trust_eval.py` (laptop) | Model vs human labels on the focus sound: agreement, false alarm, miss, per category and variant (see `docs/TRUST_TEST.md`) |
+
 More files appear as the other notebooks run. The expected names are listed in `docs/NOTEBOOKS.md`.
 
 ## JSON shape

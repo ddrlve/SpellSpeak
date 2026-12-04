@@ -52,12 +52,16 @@ Not a notebook on purpose: `backend/bench_rtf.py` (must run on the weakest lapto
 ## Details
 
 ### NB01 steps
-1. Load `facebook/wav2vec2-lv-60-espeak-cv-ft` with `Wav2Vec2ForCTC` and `Wav2Vec2Processor`. Input 16 kHz mono.
-2. Reference phonemes: L2-ARCTIC human labels (map ARPAbet to the model alphabet, document the mapping) and phonemizer + espeak-ng for own clips. Keep both PER variants separate.
+1. Load `facebook/wav2vec2-lv-60-espeak-cv-ft` with `Wav2Vec2ForCTC` and `Wav2Vec2Processor`. Input 16 kHz mono. Decode with `backend/jalur_b.py` (same as the app).
+2. Reference phonemes: `backend/targets.py` (phonemizer + espeak-ng en-us) for own clips and for the native baseline, L2-ARCTIC human labels for the optional part. Keep each data source separate.
+2b. Native baseline: CMU ARCTIC US speakers `bdl`, `slt`, `clb`, `rms`, a seeded sample per speaker, downloaded inside the notebook. It shows the PER the model gives native speech (the floor). Sentences, not single words: state this in the report.
+2c. Every row has strict PER and normalized PER (`per.normalize`: drop length and stress marks, `r` to `ɹ`, `g` to `ɡ`). The game keeps strict PER until Dian decides otherwise.
 3. Compute PER with `backend/per.py`. Report S, D, I, N too.
 4. Time inference per clip: warm-up excluded, `torch.inference_mode`, report median and p95, RTF = infer time / audio time. Run on T4 and on CPU (`CUDA_VISIBLE_DEVICES=""`).
 5. Quantize with `torch.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)`. Compare PER and RTF against fp32. Accept only if PER stays within a margin you decide before looking.
-6. Save per-clip rows to CSV and aggregates to JSON.
+6. Save per-clip rows to CSV and aggregates to JSON, plus `NB01_per_hist.png` (own vs native) and `NB01_top_substitutions.png/.csv`.
+
+Before running on Kaggle: push the repo (the notebook clones it, and needs `targets.py` and the new `jalur_b.py`), or attach the private `spellspeak-code` dataset.
 
 ### NB03 steps
 1. Install `sherpa-onnx`. Download `sherpa-onnx-streaming-zipformer-en-2023-06-26` (docs list int8 encoder 68 MB). Also Vosk `vosk-model-small-en-us-0.15`.

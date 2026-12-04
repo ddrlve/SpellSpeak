@@ -9,6 +9,8 @@ Project documents. Read them in this order when you are new to the project.
 | `GAME_DESIGN.md` | The game loop, screens, tiers, word bank and the Godot state machine                 |
 | `DATASETS.md`    | Which datasets we use and why, licenses, and the protocol for recording our own data |
 | `NOTEBOOKS.md`   | What each Kaggle notebook does and what it must write to `results/`                  |
+| `USER_TESTING.md` | Tasks, observation sheet, questionnaire and interview for the 5 real user tests     |
+| `TRUST_TEST.md`  | Human labels vs model on the trained sound: how to run it and how to read it        |
 
 ## Other content
 
