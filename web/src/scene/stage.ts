@@ -1,0 +1,656 @@
+/**
+ * The 2.5D forest stage. Layers sit at different depths so the camera drift
+ * and pointer parallax give real depth: background art far away, light shafts
+ * and mist in between, characters on the ground plane, foliage up front.
+ * The game calls the small action API at the bottom; it never reads state back.
+ */
+import gsap from "gsap";
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { Actor } from "./actor";
+import { buildForest, type Forest } from "./forest";
+import { CAT_ATTACK, CAT_READY, type Pose } from "./poses";
+import { fireflies, magicRing, orb, Particles } from "./fx";
+import { foliage, lightShaft, radialGlow } from "./textures";
+
+export type StageMode = "title" | "map" | "battle";
+
+interface Mood {
+  /** Multiplies the forest layers. */
+  land: string;
+  front: string;
+  skyTop: string;
+  horizon: string;
+  sun: string;
+  fog: string;
+  actor: string;
+  shaft: string;
+  fly: string;
+  leaves: string;
+}
+
+const MOODS: Record<string, Mood> = {
+  dusk: { land: "#d5e6df", front: "#b9cdc4", skyTop: "#2d6465", horizon: "#b9dccf", sun: "#ffe3ad", fog: "#a8cbbf", actor: "#f1f1ff", shaft: "#ffe3a3", fly: "#f4ffb0", leaves: "#2b5f4f" },
+  c1: { land: "#ffffff", front: "#ffffff", skyTop: "#3f8f80", horizon: "#cdeedd", sun: "#fff3c4", fog: "#c2e4d4", actor: "#ffffff", shaft: "#fff1c2", fly: "#e9ff9a", leaves: "#3f8a63" },
+  c2: { land: "#eee7dc", front: "#d9d1c4", skyTop: "#2d6b88", horizon: "#ffe0c0", sun: "#ffc27e", fog: "#d9d2c6", actor: "#fff6ee", shaft: "#ffd7a8", fly: "#ffe9c2", leaves: "#2f6f78" },
+  c4: { land: "#cdbca6", front: "#a9967f", skyTop: "#3b2a40", horizon: "#d9a77a", sun: "#ffcf8a", fog: "#a88a7a", actor: "#fff0e0", shaft: "#ffc27e", fly: "#ffd9a0", leaves: "#3a3040" },
+  c3: { land: "#8986c2", front: "#6d6aa6", skyTop: "#191640", horizon: "#5f5ba0", sun: "#d8d2ff", fog: "#4d4a86", actor: "#d9d4ff", shaft: "#c9b8ff", fly: "#ffe9a8", leaves: "#2c2a5c" },
+};
+
+const GOLD = new THREE.Color("#ffd36e");
+const AMBER = new THREE.Color("#ff9d3c");
+const MINT = new THREE.Color("#b8ffe1");
+
+const ASSET = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
+
+export class Stage {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+  private readonly composer: EffectComposer;
+  private readonly bloom: UnrealBloomPass;
+  private readonly timer = new THREE.Timer();
+  private readonly loader = new THREE.TextureLoader();
+  private readonly glow = radialGlow();
+  private readonly particles = new Particles(700, this.glow);
+  private readonly ring = magicRing();
+  private readonly tex = new Map<string, THREE.Texture>();
+  private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  private forest!: Forest;
+  private readonly fog = new THREE.Fog("#c2e4d4", 24, 95);
+  private flies!: THREE.Points;
+  private shafts: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
+  private leaves: THREE.Mesh[] = [];
+  private cat!: Actor;
+  private ghoul: Actor | null = null;
+  private friend: Actor | null = null;
+
+  private mode: StageMode = "title";
+  private readonly rig = { x: 0, y: 1.6, z: 11, lookY: 1.2, shakeX: 0, shakeY: 0 };
+  private readonly pointer = new THREE.Vector2();
+  private readonly parallax = new THREE.Vector2();
+  private level = 0;
+  private castTimer: gsap.core.Tween | null = null;
+  private frameTimes: number[] = [];
+  private lowQuality = false;
+  private readonly ray = new THREE.Raycaster();
+  private listening = false;
+  private nextFidget = 4;
+  private lastCastAt = 0;
+  /** Called when the player clicks a character (for a sound). */
+  onPoke: ((who: "cat" | "ghoul") => void) | null = null;
+  private visW = 10;
+  private visH = 6;
+  private catHome = new THREE.Vector3();
+  private ghoulHome = new THREE.Vector3();
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor("#0b231b");
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.5, 1.0);
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.timer.connect(document);
+    if (import.meta.env.DEV) (window as unknown as { __stage: Stage }).__stage = this;
+    window.addEventListener("resize", () => this.layout());
+    window.addEventListener("pointermove", (e) => {
+      this.pointer.set((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
+      if (e.target === canvas) canvas.style.cursor = this.pick() ? "pointer" : "";
+    });
+    canvas.addEventListener("pointerdown", () => this.poke(this.pick()));
+  }
+
+  async load(): Promise<void> {
+    const names = [CAT_READY.texture, CAT_ATTACK.texture, "friend_bunny", "friend_fox", ...Array.from({ length: 10 }, (_, i) => `ghoul_${i}`)];
+    await Promise.all(
+      names.map(async (n) => {
+        const t = await this.loader.loadAsync(ASSET(`${n}.png`));
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        this.tex.set(n, t);
+      }),
+    );
+    this.forest = await buildForest(this.renderer);
+    this.build();
+    this.layout();
+    this.setMood("dusk", 0);
+    this.renderer.setAnimationLoop(() => this.frame());
+  }
+
+  private build(): void {
+    const s = this.scene;
+    s.add(this.forest.group);
+    s.fog = this.fog;
+
+    const shaftTex = lightShaft();
+    for (let i = 0; i < 3; i++) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.05 }),
+      );
+      m.position.set(-4 + i * 4.2, 4.6, -10 + i * 0.4);
+      m.scale.set(0.7 + (i % 2) * 0.5, 9, 1);
+      m.rotation.z = -0.32;
+      m.renderOrder = -5;
+      this.shafts.push(m);
+      s.add(m);
+    }
+
+    this.flies = fireflies(this.reduced ? 25 : 70, this.glow, new THREE.Vector3(18, 6, 8));
+    this.flies.position.set(0, -0.2, -2);
+    s.add(this.flies);
+
+    this.ring.scale.set(2.6, 2.6, 1);
+    s.add(this.ring);
+
+    this.cat = new Actor(this.tex.get(CAT_READY.texture)!, this.glow, { height: 2.5, sway: 0.035, breath: 0.024 });
+    this.setCatPose(CAT_READY);
+    s.add(this.cat.root);
+    s.add(this.particles.points);
+
+    for (const side of [-1, 1]) {
+      const leaf = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 0.5).translate(0, -0.25, 0),
+        new THREE.MeshBasicMaterial({ map: foliage(side > 0 ? 7 : 3), transparent: true, depthWrite: false, opacity: 0.96 }),
+      );
+      leaf.renderOrder = 10;
+      leaf.userData.side = side;
+      this.leaves.push(leaf);
+      s.add(leaf);
+    }
+  }
+
+  /** Fit the layers and the character spots to the current window. */
+  private layout(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
+    this.bloom.resolution.set(w / 2, h / 2);
+    this.camera.aspect = w / h;
+    const portrait = w / h < 0.9;
+    this.rig.z = portrait ? 15 : 10.5;
+    this.camera.updateProjectionMatrix();
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.visH = 2 * this.rig.z * tan;
+    this.visW = this.visH * this.camera.aspect;
+
+    for (const leaf of this.leaves) {
+      const side = leaf.userData.side as number;
+      const lw = Math.max(3.2, this.visW * 0.34);
+      leaf.scale.set(lw * side, lw, 1);
+      leaf.position.set(side * (this.visW * 0.5 - lw * 0.3), this.visH * 0.62 + 0.8, 3.5);
+    }
+
+    for (const mesh of this.forest.group.children) {
+      const side = mesh.userData.front as number | undefined;
+      if (!side) continue;
+      // The mesh origin is its outer bottom corner; pin it to the screen corner.
+      const fw = Math.max(4, this.visW * 0.3);
+      // Layer x = 0 is the outer edge, so the right corner is mirrored.
+      // At z = 2.5 the view is about 0.38 of its width at z = 0.
+      mesh.scale.set((-side * fw) / 12, fw / 12, 1);
+      mesh.position.set(side * this.visW * 0.4, -1.45, 2.5);
+    }
+
+    const sep = portrait ? 0.26 : 0.27;
+    this.catHome.set(-this.visW * sep, 0, 0);
+    this.ghoulHome.set(this.visW * (portrait ? 0.24 : 0.25), 0, 0);
+    const pointScale = h / (2 * tan);
+    this.particles.scale = pointScale;
+    (this.flies.material as THREE.ShaderMaterial).uniforms.uScale.value = pointScale;
+    this.applyMode(this.mode, 0);
+  }
+
+  private frame(): void {
+    this.timer.update();
+    const dt = Math.min(this.timer.getDelta(), 0.05);
+    const t = this.timer.getElapsed();
+
+    if (!this.reduced) {
+      this.parallax.x = THREE.MathUtils.damp(this.parallax.x, this.pointer.x, 2.5, dt);
+      this.parallax.y = THREE.MathUtils.damp(this.parallax.y, this.pointer.y, 2.5, dt);
+    }
+    const drift = this.reduced ? 0 : 1;
+    this.camera.position.set(
+      this.rig.x + this.parallax.x * 0.45 + Math.sin(t * 0.21) * 0.18 * drift + this.rig.shakeX,
+      this.rig.y - this.parallax.y * 0.2 + Math.sin(t * 0.33) * 0.06 * drift + this.rig.shakeY,
+      this.rig.z,
+    );
+    this.camera.lookAt(this.rig.x * 0.6, this.rig.lookY, 0);
+
+    (this.flies.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
+    this.ring.material.uniforms.uTime.value = t;
+    this.ring.material.uniforms.uLevel.value = THREE.MathUtils.damp(this.ring.material.uniforms.uLevel.value, this.level, 12, dt);
+    this.ring.position.set(this.cat.root.position.x, 0.02, this.cat.root.position.z + 0.1);
+    this.shafts.forEach((m, i) => (m.material.opacity = 0.035 + 0.025 * Math.sin(t * 0.4 + i * 1.7)));
+    this.leaves.forEach((l, i) => (l.rotation.z = Math.sin(t * 0.6 + i * 2) * 0.025 * drift));
+
+    this.cat.look = THREE.MathUtils.damp(this.cat.look, this.reduced ? 0 : -this.parallax.x * 0.05, 4, dt);
+    if (this.ghoul) this.ghoul.look = THREE.MathUtils.damp(this.ghoul.look, this.reduced ? 0 : this.parallax.x * 0.04, 3, dt);
+    if (t > this.nextFidget) {
+      this.nextFidget = t + 6 + Math.random() * 5;
+      if (!this.listening && !this.reduced) this.fidget();
+    }
+    this.cat.update(t);
+    this.ghoul?.update(t);
+    this.friend?.update(t);
+    if (this.level > 0.15 && Math.random() < this.level * 0.6) {
+      const tip = this.wandTip();
+      this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), GOLD, 0.1, 0.7, 0.2);
+    }
+    this.particles.update(dt);
+    this.composer.render(dt);
+    this.watchPerformance(dt);
+  }
+
+  /** Drop bloom and resolution on slow devices so the mic and model keep up. */
+  private watchPerformance(dt: number): void {
+    if (this.lowQuality) return;
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length < 150) return;
+    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+    this.frameTimes = [];
+    if (avg > 1 / 32) {
+      this.lowQuality = true;
+      this.bloom.enabled = false;
+      this.renderer.setPixelRatio(1);
+      this.layout();
+    }
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  setMood(name: keyof typeof MOODS | string, seconds = 1.2): void {
+    const m = MOODS[name] ?? MOODS.dusk;
+    const to = (c: THREE.Color, hex: string) => {
+      const target = new THREE.Color(hex);
+      gsap.to(c, { r: target.r, g: target.g, b: target.b, duration: seconds, ease: "sine.inOut" });
+    };
+    this.forest.tinted.forEach((mat) => to(mat.color, m.land));
+    this.forest.front.forEach((mat) => to(mat.color, m.front));
+    to(this.forest.sky.uniforms.uTop.value, m.skyTop);
+    to(this.forest.sky.uniforms.uHorizon.value, m.horizon);
+    to(this.forest.sky.uniforms.uSun.value, m.sun);
+    to(this.fog.color, m.fog);
+    to(this.cat.material.uniforms.uTint.value, m.actor);
+    if (this.ghoul) to(this.ghoul.material.uniforms.uTint.value, m.actor);
+    this.shafts.forEach((s) => to(s.material.color, m.shaft));
+    to((this.flies.material as THREE.ShaderMaterial).uniforms.uColor.value, m.fly);
+    this.leaves.forEach((l) => to((l.material as THREE.MeshBasicMaterial).color, m.leaves));
+    this.actorTint = m.actor;
+  }
+  private actorTint = MOODS.dusk.actor;
+
+  setMode(mode: StageMode): void {
+    this.mode = mode;
+    this.applyMode(mode, 1.1);
+  }
+
+  private applyMode(mode: StageMode, seconds: number): void {
+    const portrait = this.camera.aspect < 0.9;
+    const cfg = {
+      title: { catX: portrait ? 0 : -this.visW * 0.18, y: 1.9, lookY: portrait ? 1.0 : 1.35 },
+      map: { catX: -this.visW * 0.3, y: 2.3, lookY: 2.1 },
+      battle: { catX: this.catHome.x, y: 1.7, lookY: portrait ? 0.4 : 0.75 },
+    }[mode];
+    gsap.to(this.rig, { y: cfg.y, lookY: cfg.lookY, duration: seconds, ease: "power2.inOut" });
+    gsap.to(this.cat.root.position, { x: cfg.catX, duration: seconds, ease: "power2.inOut" });
+    if (this.ghoul) gsap.to(this.ghoul.root.position, { x: this.ghoulHome.x, duration: seconds, ease: "power2.inOut" });
+  }
+
+  setListening(on: boolean): void {
+    this.listening = on;
+    gsap.to(this.ring.material.uniforms.uOn, { value: on ? 1 : 0, duration: on ? 0.35 : 0.6, ease: "power2.out" });
+    // Listening: the wizard stands tall and tips its head toward the voice.
+    gsap.to(this.cat, { squash: on ? -0.03 : 0, tilt: on ? -0.07 : 0, duration: 0.45, ease: "back.out(2)" });
+    if (!on) this.level = 0;
+  }
+
+  setLevel(level: number): void {
+    this.level = level;
+  }
+
+  /**
+   * A ghoul appears deep in the forest and hops toward the clearing: a real
+   * walk through depth, so it grows as it comes closer.
+   */
+  async summonGhoul(index: number): Promise<void> {
+    this.removeActor(this.ghoul);
+    const tex = this.tex.get(`ghoul_${index}`)!;
+    const img = tex.image as { width: number; height: number };
+    const g = new Actor(tex, this.glow, { height: img.height / img.width > 1.6 ? 2.3 : 1.9, sway: 0.03, breath: 0.03, hover: 0.25 });
+    const start = this.ghoulHome.clone().add(new THREE.Vector3(1.6, 0, -9));
+    g.root.position.copy(start);
+    g.material.uniforms.uTint.value.set(this.actorTint);
+    g.dissolve = 1;
+    this.ghoul = g;
+    this.scene.add(g.root);
+    const hops = this.reduced ? 1 : 5;
+    const tl = gsap.timeline();
+    tl.to(g, { dissolve: 0, duration: 0.7, ease: "power2.out" }, 0);
+    for (let i = 1; i <= hops; i++) {
+      const k = i / hops;
+      const at = 0.35 + (i - 1) * 0.42;
+      tl.to(g.root.position, { x: start.x + (this.ghoulHome.x - start.x) * k, z: start.z * (1 - k), duration: 0.42, ease: "power1.inOut" }, at)
+        .to(g, { lift: 0.45, squash: -0.1, duration: 0.2, ease: "power2.out" }, at)
+        .to(g, { lift: 0, squash: 0.12, duration: 0.2, ease: "power2.in" }, at + 0.2);
+    }
+    tl.to(g, { squash: 0, duration: 0.6, ease: "elastic.out(1, 0.4)" });
+    await tl;
+  }
+
+  /** The wizard casts one spark at the ghoul (one word read clearly). */
+  castWord(): void {
+    // Several words can light up in one transcript update; space the spells out.
+    const now = this.timer.getElapsed();
+    const wait = Math.max(0, this.lastCastAt + 0.09 - now);
+    this.lastCastAt = now + wait;
+    if (wait > 0) gsap.delayedCall(wait, () => this.castNow());
+    else this.castNow();
+  }
+
+  /**
+   * One spell: wind up in the ready pose, snap into the attack pose as the orb
+   * leaves the wand, hold, then relax. Words read in a row keep the wand out.
+   */
+  private castNow(): void {
+    const cat = this.cat;
+    this.castTimer?.kill();
+    gsap.killTweensOf(cat, "squash,lean,shiftX");
+    const strike = () => {
+      this.setCatPose(CAT_ATTACK);
+      this.launchSpell();
+    };
+    const tl = gsap.timeline();
+    if (this.pose === CAT_ATTACK) {
+      tl.call(strike).fromTo(cat, { shiftX: 0.06, squash: 0.07 }, { shiftX: 0.18, squash: -0.03, duration: 0.18, ease: "back.out(3)" });
+    } else {
+      tl.to(cat, { squash: 0.13, lean: 0.09, shiftX: -0.12, duration: this.reduced ? 0 : 0.12, ease: "power2.out" })
+        .call(strike)
+        .to(cat, { squash: -0.07, lean: -0.08, shiftX: 0.2, duration: 0.13, ease: "power4.out" })
+        .to(cat, { squash: 0, lean: -0.03, shiftX: 0.18, duration: 0.25, ease: "power2.out" });
+    }
+    this.castTimer = gsap.delayedCall(1, () => this.relax());
+  }
+
+  private relax(): void {
+    const cat = this.cat;
+    gsap
+      .timeline()
+      .to(cat, { squash: 0.09, duration: 0.09, ease: "power2.in" })
+      .call(() => this.setCatPose(CAT_READY))
+      .to(cat, { squash: 0, lean: 0, shiftX: 0, duration: 0.55, ease: "elastic.out(1, 0.55)" });
+  }
+
+  private pose: Pose = CAT_READY;
+
+  private setCatPose(pose: Pose): void {
+    this.pose = pose;
+    this.cat.setPose(this.tex.get(pose.texture)!, pose);
+  }
+
+  private wandTip(): THREE.Vector3 {
+    return this.cat.pointAt(this.pose.wand[0], this.pose.wand[1]);
+  }
+
+  private launchSpell(): void {
+    const ghoul = this.ghoul;
+    const from = this.wandTip();
+    const to = ghoul ? ghoul.pointAt(0.5, 0.5) : from.clone().add(new THREE.Vector3(4, 0.5, 0));
+    const ctrl = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, 1.4 + Math.random() * 0.6, 0));
+    const o = orb(this.glow, GOLD.clone().multiplyScalar(2.2));
+    o.scale.setScalar(0.55);
+    this.scene.add(o);
+    const curve = new THREE.QuadraticBezierCurve3(from, ctrl, to);
+    const state = { t: 0 };
+    gsap.to(state, {
+      t: 1,
+      duration: 0.42,
+      ease: "power1.in",
+      onUpdate: () => {
+        curve.getPoint(state.t, o.position);
+        for (let k = 0; k < 2; k++)
+          this.particles.emit(o.position, new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0), GOLD, 0.13, 0.35);
+      },
+      onComplete: () => {
+        this.scene.remove(o);
+        o.material.dispose();
+        this.particles.burst(to, GOLD, 26, 3.2, 0.24);
+        if (ghoul) this.hit(ghoul);
+      },
+    });
+  }
+
+  private hit(g: Actor): void {
+    gsap.killTweensOf(g, "flash,lean,squash,shiftX");
+    gsap
+      .timeline()
+      .set(g, { flash: 0.9 })
+      .to(g, { flash: 0, duration: 0.35, ease: "power2.out" })
+      .fromTo(g, { lean: -0.22, squash: 0.16 }, { lean: 0, squash: 0, duration: 0.7, ease: "elastic.out(1, 0.35)" }, 0)
+      .fromTo(g, { shiftX: 0.35 }, { shiftX: 0, duration: 0.6, ease: "power3.out" }, 0);
+    // In Tantangan Kilat each clear word also pushes the approaching ghoul back a little.
+    if (this.advance) {
+      const back = Math.min(this.ghoulHome.x, g.root.position.x + 0.35);
+      const left = this.advance.duration() - this.advance.time();
+      this.advance.kill();
+      g.root.position.x = back;
+      this.advance = gsap.to(g.root.position, { x: this.cat.root.position.x + 1.7, duration: Math.max(0.5, left), ease: "none" });
+    }
+    this.shake(0.06);
+  }
+
+  /** A word the model did not hear clearly: the ghoul taunts, no punishment. */
+  missWord(): void {
+    const g = this.ghoul;
+    if (!g) return;
+    this.particles.burst(g.pointAt(0.5, 0.85), AMBER, 10, 1.2, 0.16);
+    this.taunt(g);
+  }
+
+  /** The ghoul hops and wiggles. Used for misses and as an idle taunt. */
+  private taunt(g: Actor): void {
+    gsap.killTweensOf(g, "lift,squash,lean");
+    gsap
+      .timeline()
+      .to(g, { lift: 0.35, squash: -0.08, duration: 0.18, ease: "power2.out" })
+      .to(g, { lift: 0, squash: 0.1, duration: 0.2, ease: "power2.in" })
+      .to(g, { squash: 0, duration: 0.4, ease: "elastic.out(1, 0.4)" })
+      .fromTo(g, { lean: 0.12 }, { lean: 0, duration: 0.6, ease: "elastic.out(1, 0.3)" }, 0);
+  }
+
+  /** The ghoul dissolves into light and its soul floats up. */
+  async banishGhoul(): Promise<void> {
+    const g = this.ghoul;
+    if (!g) return;
+    const center = g.pointAt(0.5, 0.5);
+    gsap.to(this.cat, { lift: 0.5, duration: 0.25, ease: "power2.out", yoyo: true, repeat: 1 });
+    const souls = gsap.to({}, {
+      duration: 1.4,
+      onUpdate: () => {
+        for (let k = 0; k < 3; k++) {
+          const p = center.clone().add(new THREE.Vector3((Math.random() - 0.5) * g.width, (Math.random() - 0.5) * g.height * 0.8, 0));
+          this.particles.emit(p, new THREE.Vector3(0, 1.2 + Math.random(), 0), Math.random() < 0.5 ? GOLD : MINT, 0.16, 1.1, 0.4);
+        }
+      },
+    });
+    await gsap
+      .timeline()
+      .to(g, { flash: 1, duration: 0.15 })
+      .to(g, { dissolve: 1.05, duration: 1.4, ease: "power1.in" }, 0.1)
+      .to(g, { lift: 0.6, duration: 1.4, ease: "power1.in" }, 0.1);
+    souls.kill();
+    this.removeActor(g);
+    this.ghoul = null;
+  }
+
+  private advance: gsap.core.Tween | null = null;
+  private hop: gsap.core.Tween | null = null;
+
+  /** Tantangan Kilat: the ghoul walks toward the wizard for `seconds`. */
+  ghoulAdvance(seconds: number): void {
+    const g = this.ghoul;
+    if (!g) return;
+    this.ghoulStop();
+    this.advance = gsap.to(g.root.position, { x: this.cat.root.position.x + 1.7, duration: seconds, ease: "none" });
+    if (!this.reduced) this.hop = gsap.to(g, { lift: 0.22, duration: 0.24, yoyo: true, repeat: -1, ease: "sine.inOut" });
+  }
+
+  ghoulStop(): void {
+    this.advance?.kill();
+    this.hop?.kill();
+    this.advance = null;
+    this.hop = null;
+    if (this.ghoul) this.ghoul.lift = 0;
+  }
+
+  /** Back to its spot after a challenge. */
+  ghoulRetreat(): void {
+    this.ghoulStop();
+    if (this.ghoul) gsap.to(this.ghoul.root.position, { x: this.ghoulHome.x, duration: 0.9, ease: "power2.out" });
+  }
+
+  /** Time ran out: the ghoul bumps the wizard, who wobbles but stays on his feet. */
+  ghoulBump(): void {
+    const g = this.ghoul;
+    this.ghoulStop();
+    if (!g) return;
+    gsap.fromTo(this.cat, { lean: 0.28, squash: 0.16 }, { lean: 0, squash: 0, duration: 0.9, ease: "elastic.out(1, 0.35)" });
+    this.particles.burst(this.cat.pointAt(0.6, 0.6), AMBER, 12, 1.6, 0.16);
+    this.shake(0.08);
+    gsap.delayedCall(0.9, () => this.ghoulRetreat());
+  }
+
+  /** The ghoul is weakened but stays; practise the amber words to finish it. */
+  ghoulHolds(): void {
+    const g = this.ghoul;
+    if (!g) return;
+    gsap.fromTo(g, { squash: -0.12 }, { squash: 0, duration: 0.9, ease: "elastic.out(1, 0.3)" });
+  }
+
+  async freeFriend(kind: "bunny" | "fox"): Promise<void> {
+    this.removeActor(this.friend);
+    const f = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.7, sway: 0.03, breath: 0.03 });
+    f.root.position.copy(this.ghoulHome);
+    f.material.uniforms.uTint.value.set(this.actorTint);
+    f.dissolve = 1;
+    this.friend = f;
+    this.scene.add(f.root);
+    await gsap.to(f, { dissolve: 0, duration: 0.9, ease: "power2.out" });
+    gsap
+      .timeline({ repeat: 2 })
+      .to(f, { lift: 0.7, squash: -0.1, duration: 0.28, ease: "power2.out" })
+      .to(f, { lift: 0, squash: 0.15, duration: 0.24, ease: "power2.in" })
+      .to(f, { squash: 0, duration: 0.25, ease: "back.out(3)" });
+    this.celebrate();
+  }
+
+  /** Leaving a reading: the ghoul fades back into the mist. */
+  dismissGhoul(): void {
+    const g = this.ghoul;
+    if (!g) return;
+    this.ghoulStop();
+    this.ghoul = null;
+    gsap.killTweensOf(g);
+    gsap.to(g, { dissolve: 1.05, duration: 0.5, ease: "power1.in", onComplete: () => this.removeActor(g) });
+  }
+
+  clearFriend(): void {
+    const f = this.friend;
+    if (!f) return;
+    this.friend = null;
+    gsap.to(f, { opacity: 0, duration: 0.5, onComplete: () => this.removeActor(f) });
+  }
+
+  celebrate(): void {
+    const at = this.cat.pointAt(0.5, 1);
+    const fountain = gsap.to({}, {
+      duration: 1.2,
+      onUpdate: () => {
+        for (let k = 0; k < 4; k++) {
+          const v = new THREE.Vector3((Math.random() - 0.5) * 3, 3 + Math.random() * 2.5, (Math.random() - 0.5) * 0.5);
+          this.particles.emit(at, v, Math.random() < 0.7 ? GOLD : MINT, 0.18, 1.4, -4);
+        }
+      },
+    });
+    gsap.delayedCall(1.3, () => fountain.kill());
+  }
+
+  /** Little hop of joy, for button presses that start something. */
+  cheer(): void {
+    gsap.timeline().to(this.cat, { lift: 0.35, squash: -0.08, duration: 0.2, ease: "power2.out" }).to(this.cat, {
+      lift: 0,
+      squash: 0,
+      duration: 0.45,
+      ease: "bounce.out",
+    });
+  }
+
+  private pick(): "cat" | "ghoul" | null {
+    this.ray.setFromCamera(new THREE.Vector2(this.pointer.x, -this.pointer.y), this.camera);
+    if (this.cat.hit(this.ray)) return "cat";
+    if (this.ghoul && this.ghoul.dissolve === 0 && this.ghoul.hit(this.ray)) return "ghoul";
+    return null;
+  }
+
+  /** Clicking a character: the cat hops with sparkles, the ghoul flinches. */
+  private poke(who: "cat" | "ghoul" | null): void {
+    if (!who) return;
+    this.onPoke?.(who);
+    if (who === "cat") {
+      this.cheer();
+      this.particles.burst(this.wandTip(), GOLD, 14, 1.8, 0.16);
+    } else if (this.ghoul) {
+      const g = this.ghoul;
+      gsap.killTweensOf(g, "squash,lean");
+      gsap.fromTo(g, { squash: 0.14, lean: -0.12 }, { squash: 0, lean: 0, duration: 0.6, ease: "elastic.out(1, 0.35)" });
+    }
+  }
+
+  /** Idle life, always in the ready pose: look around, a little hop, or polish the wand. */
+  private fidget(): void {
+    if (this.ghoul && this.ghoul.dissolve === 0 && Math.random() < 0.35) {
+      this.taunt(this.ghoul);
+      return;
+    }
+    if (this.pose !== CAT_READY) return;
+    const cat = this.cat;
+    const pick = Math.random();
+    if (pick < 0.4) {
+      gsap
+        .timeline()
+        .to(cat, { tilt: 0.12, duration: 0.5, ease: "sine.inOut" })
+        .to(cat, { tilt: -0.1, duration: 0.75, ease: "sine.inOut" }, "+=0.5")
+        .to(cat, { tilt: 0, duration: 0.5, ease: "sine.inOut" }, "+=0.4");
+    } else if (pick < 0.65) {
+      this.cheer();
+    } else {
+      gsap
+        .timeline()
+        .to(cat, { tilt: -0.08, squash: -0.04, duration: 0.3, ease: "power2.out" })
+        .call(() => this.particles.burst(this.wandTip(), GOLD, 10, 1.1, 0.12))
+        .to(cat, { tilt: 0, squash: 0, duration: 0.7, ease: "elastic.out(1, 0.45)" }, "+=0.3");
+    }
+  }
+
+  private shake(amount: number): void {
+    if (this.reduced) return;
+    gsap.fromTo(this.rig, { shakeX: amount, shakeY: -amount * 0.6 }, { shakeX: 0, shakeY: 0, duration: 0.35, ease: "elastic.out(1, 0.3)" });
+  }
+
+  private removeActor(a: Actor | null): void {
+    if (!a) return;
+    if (a === this.ghoul) this.ghoulStop();
+    gsap.killTweensOf(a);
+    this.scene.remove(a.root);
+    a.dispose();
+  }
+}

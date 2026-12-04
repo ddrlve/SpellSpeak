@@ -1,0 +1,18 @@
+# Dependencies and build output
+node_modules/
+dist/
+# Copied from node_modules at build time (vite.config.ts)
+public/ort/
+
+# Vercel CLI link and local env files
+.vercel/
+.env*
+
+# Test and tool output
+e2e-out/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Design prompts used as inspiration only (third party links, not part of the app)
+design_references/

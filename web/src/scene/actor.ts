@@ -1,0 +1,264 @@
+/**
+ * A character drawn from one of our PNG sprites, brought to life in code:
+ * breathing, a wind sway that bends the top more than the feet, squash and
+ * stretch, a hit flash, a noise dissolve with a glowing edge, and a soft
+ * contact shadow. The root sits between the feet.
+ */
+import * as THREE from "three";
+import type { Pose } from "./poses";
+
+const vertex = /* glsl */ `
+uniform float uTime;
+uniform float uSway;
+uniform float uPhase;
+uniform float uAlive;
+uniform float uHead;
+uniform float uAspect;
+uniform vec2 uTail;
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec3 p = position;
+  if (uAlive > 0.0) {
+    // Tail: a wave that grows toward its tip.
+    float tw = smoothstep(uTail.x, uTail.x * 0.3, uv.x) * smoothstep(uTail.y + 0.08, uTail.y - 0.1, uv.y) * smoothstep(0.02, 0.12, uv.y);
+    float wave = uTime * 3.1 + uPhase - uv.x * 11.0;
+    p.y += sin(wave) * 0.045 * tw * uAlive;
+    p.x += cos(wave * 0.8) * 0.02 * tw * uAlive;
+    // Head and hat tilt around the neck, bending smoothly into the body.
+    float hw = smoothstep(0.3, 0.55, uv.y) * smoothstep(0.1, 0.3, uv.x + uv.y * 0.3);
+    float a = uHead * hw;
+    vec2 q = vec2((p.x - 0.03) * uAspect, p.y - 0.36);
+    q = mat2(cos(a), sin(a), -sin(a), cos(a)) * q;
+    p.x = q.x / uAspect + 0.03;
+    p.y = q.y + 0.36;
+    // The hat tip follows a moment later.
+    float tip = smoothstep(0.78, 1.0, uv.y) * smoothstep(0.5, 0.15, uv.x);
+    p.y += sin(uTime * 2.3 + uPhase - 1.1) * 0.014 * tip * uAlive;
+    p.x += sin(uTime * 1.5 + uPhase - 0.6) * 0.016 * tip * uAlive;
+  }
+  float k = uv.y * uv.y;
+  p.x += sin(uTime * 1.7 + uPhase) * uSway * k + sin(uTime * 3.1 + uPhase) * uSway * 0.25 * k;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+}`;
+
+const fragment = /* glsl */ `
+uniform sampler2D map;
+uniform float uFlash;
+uniform float uOpacity;
+uniform float uDissolve;
+uniform vec3 uTint;
+uniform vec3 uEdge;
+uniform float uBlink;
+uniform vec4 uEyeA;
+uniform vec4 uEyeB;
+uniform vec3 uLid;
+varying vec2 vUv;
+
+/* Closes an eyelid from the top over one eye ellipse. */
+vec3 eyelid(vec3 col, vec4 eye) {
+  if (uBlink <= 0.0 || eye.z <= 0.0) return col;
+  vec2 d = (vUv - eye.xy) / (eye.zw * 1.1);
+  if (dot(d, d) > 1.0) return col;
+  float edge = 1.0 - 2.1 * uBlink + 0.25 * d.x * d.x;
+  if (d.y < edge) return col;
+  // A soft curved lash line, so a closed eye reads as a happy blink and not a hole.
+  float lash = abs(d.y - (0.34 * d.x * d.x - 0.3));
+  if (uBlink > 0.6 && lash < 0.09 && abs(d.x) < 0.82) return vec3(0.55, 0.27, 0.12);
+  return uLid;
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+void main() {
+  vec4 c = texture2D(map, vUv);
+  if (c.a < 0.02) discard;
+  // The art has a pale ground ellipse under the feet; the scene draws its own shadow.
+  if (vUv.y < 0.075 && dot(c.rgb, vec3(0.299, 0.587, 0.114)) > 0.34) discard;
+  c.rgb = eyelid(eyelid(c.rgb, uEyeA), uEyeB);
+  float shade = mix(0.8, 1.06, smoothstep(0.0, 1.0, vUv.y));
+  vec3 col = c.rgb * uTint * shade;
+  col = mix(col, vec3(1.0), uFlash);
+  if (uDissolve > 0.0) {
+    float n = noise(vUv * 9.0) * 0.7 + noise(vUv * 27.0) * 0.3;
+    if (n < uDissolve) discard;
+    float edge = 1.0 - smoothstep(0.0, 0.09, n - uDissolve);
+    col = mix(col, uEdge * 4.0, edge);
+  }
+  gl_FragColor = vec4(col, c.a * uOpacity);
+}`;
+
+export interface ActorOptions {
+  height: number;
+  sway?: number;
+  breath?: number;
+  hover?: number;
+  phase?: number;
+}
+
+export class Actor {
+  readonly root = new THREE.Group();
+  readonly body = new THREE.Group();
+  readonly material: THREE.ShaderMaterial;
+  private readonly mesh: THREE.Mesh;
+  private readonly shadow: THREE.Mesh;
+  private readonly opts: Required<ActorOptions>;
+  /** Tweened by the game. */
+  squash = 0;
+  lean = 0;
+  lift = 0;
+  /** Small lean toward the pointer, set every frame by the stage. */
+  look = 0;
+  /** Sideways knock offset of the body, separate from the root position. */
+  shiftX = 0;
+  /** Extra head tilt on top of the idle motion, tweened by the game. */
+  tilt = 0;
+  private offsetX = 0;
+  private nextBlink = 1.5;
+  private blinkFrom = -1;
+
+  constructor(texture: THREE.Texture, shadowTex: THREE.Texture, opts: ActorOptions) {
+    this.opts = { sway: 0.04, breath: 0.018, hover: 0, phase: Math.random() * 6, ...opts };
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        map: { value: texture },
+        uTime: { value: 0 },
+        uSway: { value: this.opts.sway },
+        uPhase: { value: this.opts.phase },
+        uFlash: { value: 0 },
+        uOpacity: { value: 1 },
+        uDissolve: { value: 0 },
+        uTint: { value: new THREE.Color(1, 1, 1) },
+        uEdge: { value: new THREE.Color("#ffd66b") },
+        uAlive: { value: 0 },
+        uHead: { value: 0 },
+        uAspect: { value: 1 },
+        uTail: { value: new THREE.Vector2(0, 0) },
+        uBlink: { value: 0 },
+        uEyeA: { value: new THREE.Vector4() },
+        uEyeB: { value: new THREE.Vector4() },
+        uLid: { value: new THREE.Color("#452b45") },
+      },
+    });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 36, 36).translate(0, 0.5, 0), this.material);
+    this.setTexture(texture);
+    this.body.add(this.mesh);
+    this.root.add(this.body);
+
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false }),
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = 0.01;
+    this.root.add(this.shadow);
+    this.mesh.renderOrder = 2;
+  }
+
+  setTexture(tex: THREE.Texture): void {
+    const img = tex.image as { width: number; height: number };
+    const h = this.opts.height;
+    this.mesh.scale.set((h * img.width) / img.height, h, 1);
+    this.material.uniforms.map.value = tex;
+    this.material.uniforms.uAspect.value = img.width / img.height;
+  }
+
+  /** Swap to a measured pose: texture, face and tail positions, alignment. */
+  setPose(tex: THREE.Texture, pose: Pose): void {
+    this.setTexture(tex);
+    const u = this.material.uniforms;
+    u.uAlive.value = 1;
+    u.uEyeA.value.set(...pose.eyes[0]);
+    u.uEyeB.value.set(...pose.eyes[1]);
+    u.uTail.value.set(...pose.tail);
+    this.offsetX = pose.offsetX * this.opts.height;
+  }
+
+  /** A blink every few seconds, sometimes twice in a row. */
+  private blink(t: number): number {
+    if (this.blinkFrom < 0 && t > this.nextBlink) this.blinkFrom = t;
+    if (this.blinkFrom < 0) return 0;
+    const k = (t - this.blinkFrom) / 0.17;
+    if (k >= 1) {
+      this.blinkFrom = -1;
+      this.nextBlink = t + (Math.random() < 0.2 ? 0.12 : 2 + Math.random() * 3);
+      return 0;
+    }
+    return Math.sin(k * Math.PI);
+  }
+
+  get width(): number {
+    return this.mesh.scale.x;
+  }
+
+  get height(): number {
+    return this.opts.height;
+  }
+
+  update(t: number): void {
+    const o = this.opts;
+    this.material.uniforms.uTime.value = t;
+    if (this.material.uniforms.uAlive.value > 0) {
+      this.material.uniforms.uBlink.value = this.blink(t);
+      this.material.uniforms.uHead.value = Math.sin(t * 0.9 + o.phase) * 0.03 + Math.sin(t * 0.37) * 0.025 + this.tilt + this.look;
+    }
+    const breath = Math.sin(t * 2.3 + o.phase) * o.breath;
+    const hover = o.hover > 0 ? (Math.sin(t * 1.9 + o.phase) * 0.5 + 0.5) * o.hover : 0;
+    const sy = (1 + breath) * (1 - this.squash);
+    const sx = (1 - breath * 0.6) * (1 + this.squash * 0.7);
+    this.body.scale.set(sx, sy, 1);
+    this.body.position.y = hover + this.lift;
+    this.body.position.x = this.shiftX + this.offsetX;
+    this.body.rotation.z = this.lean + this.look;
+    const air = hover + this.lift;
+    const s = this.width * 0.8 * (1 - Math.min(0.5, air * 0.25));
+    this.shadow.scale.set(s, s * 0.3, 1);
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - Math.min(0.6, air * 0.3)) * this.material.uniforms.uOpacity.value;
+  }
+
+  set flash(v: number) {
+    this.material.uniforms.uFlash.value = v;
+  }
+  get flash(): number {
+    return this.material.uniforms.uFlash.value;
+  }
+  set opacity(v: number) {
+    this.material.uniforms.uOpacity.value = v;
+  }
+  get opacity(): number {
+    return this.material.uniforms.uOpacity.value;
+  }
+  set dissolve(v: number) {
+    this.material.uniforms.uDissolve.value = v;
+  }
+  get dissolve(): number {
+    return this.material.uniforms.uDissolve.value;
+  }
+
+  /** True when the ray hits the sprite's quad. */
+  hit(ray: THREE.Raycaster): boolean {
+    return ray.intersectObject(this.mesh, false).length > 0;
+  }
+
+  /** World position of a point on the sprite, u and v from 0 to 1. */
+  pointAt(u: number, v: number, out = new THREE.Vector3()): THREE.Vector3 {
+    out.set((u - 0.5) * this.width, v * this.height, 0.05);
+    return this.body.localToWorld(out);
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.material.dispose();
+    this.shadow.geometry.dispose();
+    (this.shadow.material as THREE.Material).dispose();
+  }
+}
