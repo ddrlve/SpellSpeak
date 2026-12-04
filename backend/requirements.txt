@@ -1,14 +1,18 @@
 websockets>=12
-# Needed for real Jalur B and bench_rtf.py:
+numpy
+soundfile
+# Mic capture (record_clips.py, live app):
+sounddevice
+# VAD endpoint (weights ship inside the package, no download):
+silero-vad
+# Jalur A, streaming ASR (model files: python download_models.py):
+sherpa-onnx
+huggingface_hub
+# Jalur B, wav2vec2 phonemes, and bench_rtf.py. Use a CPU torch and a MATCHING torchvision,
+# a mismatched torchvision breaks the transformers import:
 torch
 transformers
-soundfile
-# Needed for mic capture (record_clips.py, live app):
-sounddevice
-numpy
-# Needed for the VAD endpoint (weights ship inside the package, no download):
-silero-vad
-# Needed to run the tests:
-pytest
-# Needed for target phonemes (also: apt install espeak-ng / brew install espeak-ng):
+# Target phonemes (also install espeak-ng on the OS):
 phonemizer
+# Tests:
+pytest

@@ -49,6 +49,15 @@ class Endpointer:
         self.end_reason = ""  # "silence" | "max_length" after ENDPOINT
 
     @property
+    def speaking(self) -> bool:
+        return self._speaking
+
+    @property
+    def silence_frames(self) -> int:
+        """Consecutive non speech frames since the last speech frame (0 while speaking)."""
+        return self._silence
+
+    @property
     def utterance_audio(self) -> np.ndarray:
         """float32 mono 16 kHz, from just before speech start up to the endpoint."""
         if not self._utterance:
