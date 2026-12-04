@@ -1,71 +1,67 @@
 # backend
 
-The Python side of SpellSpeak. It captures the microphone, decides when the player has finished speaking, and talks to the Godot game over a local WebSocket at `ws://127.0.0.1:8765`.
+The Python side of SpellSpeak. It captures the microphone, transcribes while the player speaks, decides when the player has finished, scores the sounds, and talks to the Godot game over a local WebSocket at `ws://127.0.0.1:8765`.
 
 ## What is real and what is mock
 
 | Part | Status |
 | --- | --- |
 | Microphone capture (16 kHz, mono, continuous stream) | Real |
-| Endpoint detection (Silero VAD, hesitation, timeout) | Real |
-| `ready`, `partial` and `score` messages | Mock. Every one carries `"mock": true` and is never a result |
-| Jalur A (streaming transcript) | Not built yet |
-| Jalur B (phoneme model) | Not built yet. `bench_rtf.py` only measures its speed |
+| Endpoint detection (Silero VAD, hesitation, timeout) | Real. Parameters are `UNCALIBRATED` placeholders |
+| Jalur A, live transcript (`partial`) | Real: sherpa onnx streaming zipformer, CPU |
+| Jalur B, phonemes (`score`) | Real: wav2vec2 phoneme CTC in a separate process, scored with `per.py` |
+| Target phonemes (`words`, `ready`) | Real when espeak-ng is installed. Fallback fixture is marked `"mock": true` |
+| `python server.py --mock` | Fake `partial` and `score` for UI work. Every mock message carries `"mock": true` |
 
-The endpoint only ever sees audio. Text from Jalur A never reaches the VAD or the endpoint decision.
+The endpoint and the score never see text. Jalur A text is only shown to the player and used for WER.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
 | `server.py` | WebSocket server. The header of this file is the protocol reference |
+| `jalur_a.py` | Streaming ASR wrapper. `python jalur_a.py file.wav` prints partials as the audio streams in |
+| `jalur_b.py` | Phoneme recognizer in a worker process, model loaded once |
+| `targets.py` | Word bank and target phonemes from phonemizer + espeak-ng |
+| `download_models.py` | Downloads both models once. After that the app runs offline |
+| `speak.py` | Example voice with espeak-ng (synthetic, local) for the Listen button and the labeling tool |
+| `label_clips.py` | Blind human labels of the focus sound per clip, for the trust test |
+| `trust_eval.py` | Compares model and human labels, writes `results/trust_eval.json` |
+| `make_english_phones.py`, `english_phones.json` | English phoneme list for the optional English only decode (experiment, off in the app) |
 | `mic_stream.py` | Continuous microphone capture with a `sounddevice` callback |
-| `vad_silero.py` | Wrapper around Silero VAD. Takes one audio frame, returns a speech probability |
-| `endpointer.py` | State machine: wait for speech, then speech, then silence longer than the hesitation allowance gives an endpoint. No speech before the timeout gives a timeout |
-| `vad_config.py` | Reads `vad_config.json` |
-| `vad_config.json` | The only place for endpoint parameters, one block per tier. All values are marked `UNCALIBRATED` |
+| `vad_silero.py` | Wrapper around Silero VAD. One audio frame in, speech probability out |
+| `endpointer.py` | Endpoint state machine. Audio frames only, no text parameter anywhere |
+| `vad_config.py`, `vad_config.json` | Endpoint parameters, one block per tier, all `UNCALIBRATED` |
 | `per.py` | Phoneme Error Rate with alignment (substitutions, deletions, insertions) |
-| `words.json` | Candidate word bank with tier and target sound. Candidates only |
-| `record_clips.py` | Records our own dataset clips. It is not part of the app |
+| `words.json` | Candidate word bank with tier and target sound |
+| `record_clips.py` | Records our own dataset clips. Not part of the app |
 | `bench_rtf.py` | Measures the real time factor of the phoneme model on this machine |
-| `test_endpointer.py` | Tests for the endpoint logic and for the audio only interface |
-| `test_server_flow.py` | Tests for the message flow, using a fake microphone |
+| `test_*.py` | Logic tests (fake mic, stub models) and model behavior tests |
 
 ## Setup
 
 ```powershell
 cd backend
 pip install -r requirements.txt
+python download_models.py
 ```
 
-`espeak-ng` must also be installed on the operating system. The `phonemizer` package needs it to build target phonemes.
-
-The Silero VAD weights ship inside the `silero-vad` pip package. Nothing is downloaded and nothing is committed to git.
+`espeak-ng` must be installed on the operating system for `phonemizer`. `torchvision`, if installed, must match the installed `torch`, otherwise `transformers` fails to import.
 
 ## Run
 
 ```powershell
 python per.py                 # self test, prints "per.py selftest OK"
-python server.py              # starts the backend, then open godot/ and press Cast
-python -m pytest -q           # logic tests
+python -m pytest -q           # tests
+python server.py              # real backend; wait for "SpellSpeak backend (real)"
+python server.py --mock       # UI work only, fake partial and score
+python server.py --fp32       # Jalur B without int8 (default is int8, faster on CPU)
+python server.py --replay clip.wav   # test only: play a WAV instead of the mic
 ```
 
-To check the real endpoint: start the server, press Cast in the game, say one word, then stay quiet. When the silence lasts longer than `hesitation_ms`, the server sends `{"type": "endpoint"}` without a `mock` field. If nobody speaks before `timeout_s`, the server sends an `error` message with the detail `timeout: no speech`.
+Speed: Jalur B starts as soon as the player has been quiet for about 160 ms, on the audio so far. If the player speaks again, that early result is dropped. The score message says `"early_start": true` when the early run was used. This uses audio only, never the transcript.
 
-## Endpoint parameters
-
-All parameters live in `vad_config.json`, one block per tier.
-
-| Parameter | Meaning |
-| --- | --- |
-| `speech_threshold` | Speech probability from the VAD at or above which a frame counts as speech |
-| `min_speech_ms` | Speech must last this long before it counts. Shorter sounds such as clicks are ignored |
-| `hesitation_ms` | Silence allowed after speech before the endpoint fires |
-| `timeout_s` | How long to wait for any speech before giving up |
-| `pre_roll_ms` | Audio kept from just before the speech start, so the first sound is not cut |
-| `max_utterance_s` | Upper limit on the length of one utterance |
-
-Every value is a placeholder until it is calibrated on our own recordings. The server prints a warning at start while a tier is `UNCALIBRATED`. A word that is not in `words.json` uses `default_tier`, and the server prints a warning once for that word.
+Then open `godot/` in Godot and press Run.
 
 ## Rules for this folder
 

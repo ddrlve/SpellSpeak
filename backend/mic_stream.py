@@ -45,3 +45,41 @@ class MicStream:
 
     async def get(self) -> np.ndarray:
         return await self._queue.get()
+
+
+class WavStream:
+    """Test stand in for MicStream: plays a 16 kHz mono WAV at real time pace,
+    then silence. Same interface as MicStream. Used only by `server.py --replay`."""
+
+    def __init__(self, path: str, loop: asyncio.AbstractEventLoop | None = None,
+                 device: int | str | None = None) -> None:
+        import soundfile as sf
+
+        audio, sr = sf.read(path, dtype="float32")
+        if audio.ndim > 1:
+            audio = audio.mean(axis=1)
+        if sr != SAMPLE_RATE:
+            raise ValueError(f"{path}: need {SAMPLE_RATE} Hz, got {sr}")
+        pad = (-len(audio)) % FRAME_SAMPLES
+        self._audio = np.concatenate([audio, np.zeros(pad, np.float32)])
+        self._i = 0
+        self._t0 = 0.0
+
+    def start(self) -> None:
+        import time
+
+        self._t0 = time.perf_counter()
+
+    def stop(self) -> None:
+        pass
+
+    async def get(self) -> np.ndarray:
+        import time
+
+        due = self._t0 + self._i * FRAME_SAMPLES / SAMPLE_RATE
+        await asyncio.sleep(max(0.0, due - time.perf_counter()))
+        start = self._i * FRAME_SAMPLES
+        self._i += 1
+        if start < len(self._audio):
+            return self._audio[start:start + FRAME_SAMPLES]
+        return np.zeros(FRAME_SAMPLES, np.float32)
