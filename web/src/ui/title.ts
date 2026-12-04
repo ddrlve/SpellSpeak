@@ -2,6 +2,7 @@ import { app } from "../app";
 import { CHAPTERS } from "../game/content";
 import { progress } from "../game/progress";
 import { sfx } from "../game/sfx";
+import { followArea } from "./area";
 import { h, icon } from "./dom";
 import { mapScreen } from "./map";
 import { readingScreen } from "./reading";
@@ -62,6 +63,8 @@ export function titleScreen(root: HTMLElement): () => void {
   const secondary = played && next ? h("button.btn.btn-quiet", { type: "button" }, "Pilih bab") : null;
   secondary?.addEventListener("click", () => go("map", secondary));
 
+  const heroSpace = h("div.hero-space", { "aria-hidden": "true" });
+
   root.append(
     h(
       "header.topbar.title-bar",
@@ -80,6 +83,7 @@ export function titleScreen(root: HTMLElement): () => void {
       h("h1#game-title.visually-hidden", {}, "SpellSpeak"),
       h("img.logo", { src: `${import.meta.env.BASE_URL}assets/title.png`, alt: "SpellSpeak", width: 766, height: 220 }),
       h("p.tagline", {}, "Baca mantra dalam bahasa Inggris. Setiap kata yang terdengar jelas menjadi sihir."),
+      heroSpace,
       h(
         "div.title-actions",
         {},
@@ -122,5 +126,15 @@ export function titleScreen(root: HTMLElement): () => void {
       loader.title = "Diunduh sekali saja, lalu tersimpan di browser";
     }
   });
-  return off;
+  const offArea = followArea(() => {
+    const parent = heroSpace.offsetParent as HTMLElement | null;
+    // Only the tall phone layout has a visible space between text and buttons.
+    if (!parent || heroSpace.offsetHeight < 60) return null;
+    const top = parent.offsetTop + heroSpace.offsetTop;
+    return { top, bottom: top + heroSpace.offsetHeight };
+  }, [heroSpace, root]);
+  return () => {
+    off();
+    offArea();
+  };
 }

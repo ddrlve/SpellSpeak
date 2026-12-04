@@ -14,7 +14,7 @@ import { Actor } from "./actor";
 import { buildForest, type Forest } from "./forest";
 import { CAT_ATTACK, CAT_READY, type Pose } from "./poses";
 import { fireflies, magicRing, orb, Particles } from "./fx";
-import { foliage, lightShaft, radialGlow } from "./textures";
+import { lightShaft, radialGlow } from "./textures";
 
 export type StageMode = "title" | "map" | "battle";
 
@@ -29,15 +29,14 @@ interface Mood {
   actor: string;
   shaft: string;
   fly: string;
-  leaves: string;
 }
 
 const MOODS: Record<string, Mood> = {
-  dusk: { land: "#d5e6df", front: "#b9cdc4", skyTop: "#2d6465", horizon: "#b9dccf", sun: "#ffe3ad", fog: "#a8cbbf", actor: "#f1f1ff", shaft: "#ffe3a3", fly: "#f4ffb0", leaves: "#2b5f4f" },
-  c1: { land: "#ffffff", front: "#ffffff", skyTop: "#3f8f80", horizon: "#cdeedd", sun: "#fff3c4", fog: "#c2e4d4", actor: "#ffffff", shaft: "#fff1c2", fly: "#e9ff9a", leaves: "#3f8a63" },
-  c2: { land: "#eee7dc", front: "#d9d1c4", skyTop: "#2d6b88", horizon: "#ffe0c0", sun: "#ffc27e", fog: "#d9d2c6", actor: "#fff6ee", shaft: "#ffd7a8", fly: "#ffe9c2", leaves: "#2f6f78" },
-  c4: { land: "#cdbca6", front: "#a9967f", skyTop: "#3b2a40", horizon: "#d9a77a", sun: "#ffcf8a", fog: "#a88a7a", actor: "#fff0e0", shaft: "#ffc27e", fly: "#ffd9a0", leaves: "#3a3040" },
-  c3: { land: "#8986c2", front: "#6d6aa6", skyTop: "#191640", horizon: "#5f5ba0", sun: "#d8d2ff", fog: "#4d4a86", actor: "#d9d4ff", shaft: "#c9b8ff", fly: "#ffe9a8", leaves: "#2c2a5c" },
+  dusk: { land: "#d5e6df", front: "#b9cdc4", skyTop: "#2d6465", horizon: "#b9dccf", sun: "#ffe3ad", fog: "#a8cbbf", actor: "#f1f1ff", shaft: "#ffe3a3", fly: "#f4ffb0" },
+  c1: { land: "#ffffff", front: "#ffffff", skyTop: "#3f8f80", horizon: "#cdeedd", sun: "#fff3c4", fog: "#c2e4d4", actor: "#ffffff", shaft: "#fff1c2", fly: "#e9ff9a" },
+  c2: { land: "#eee7dc", front: "#d9d1c4", skyTop: "#2d6b88", horizon: "#ffe0c0", sun: "#ffc27e", fog: "#d9d2c6", actor: "#fff6ee", shaft: "#ffd7a8", fly: "#ffe9c2" },
+  c4: { land: "#cdbca6", front: "#a9967f", skyTop: "#3b2a40", horizon: "#d9a77a", sun: "#ffcf8a", fog: "#a88a7a", actor: "#fff0e0", shaft: "#ffc27e", fly: "#ffd9a0" },
+  c3: { land: "#8986c2", front: "#6d6aa6", skyTop: "#191640", horizon: "#5f5ba0", sun: "#d8d2ff", fog: "#4d4a86", actor: "#d9d4ff", shaft: "#c9b8ff", fly: "#ffe9a8" },
 };
 
 const GOLD = new THREE.Color("#ffd36e");
@@ -64,7 +63,6 @@ export class Stage {
   private readonly fog = new THREE.Fog("#c2e4d4", 24, 95);
   private flies!: THREE.Points;
   private shafts: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
-  private leaves: THREE.Mesh[] = [];
   private cat!: Actor;
   private ghoul: Actor | null = null;
   private friend: Actor | null = null;
@@ -86,16 +84,21 @@ export class Stage {
   private visW = 10;
   private visH = 6;
   private catHome = new THREE.Vector3();
+  /** Free vertical band (CSS px) the characters must stand in, on small screens. */
+  private area: { top: number; bottom: number } | null = null;
+  private actorScale = 1;
   private ghoulHome = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Phones share the CPU and GPU with the speech model, so render lighter there.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2));
     this.renderer.setClearColor("#0b231b");
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.6, 0.5, 1.0);
     this.composer.addPass(this.bloom);
+    this.bloom.enabled = !window.matchMedia("(pointer: coarse)").matches;
     this.composer.addPass(new OutputPass());
     this.timer.connect(document);
     if (import.meta.env.DEV) (window as unknown as { __stage: Stage }).__stage = this;
@@ -154,17 +157,6 @@ export class Stage {
     this.setCatPose(CAT_READY);
     s.add(this.cat.root);
     s.add(this.particles.points);
-
-    for (const side of [-1, 1]) {
-      const leaf = new THREE.Mesh(
-        new THREE.PlaneGeometry(1, 0.5).translate(0, -0.25, 0),
-        new THREE.MeshBasicMaterial({ map: foliage(side > 0 ? 7 : 3), transparent: true, depthWrite: false, opacity: 0.96 }),
-      );
-      leaf.renderOrder = 10;
-      leaf.userData.side = side;
-      this.leaves.push(leaf);
-      s.add(leaf);
-    }
   }
 
   /** Fit the layers and the character spots to the current window. */
@@ -182,23 +174,6 @@ export class Stage {
     this.visH = 2 * this.rig.z * tan;
     this.visW = this.visH * this.camera.aspect;
 
-    for (const leaf of this.leaves) {
-      const side = leaf.userData.side as number;
-      const lw = Math.max(3.2, this.visW * 0.34);
-      leaf.scale.set(lw * side, lw, 1);
-      leaf.position.set(side * (this.visW * 0.5 - lw * 0.3), this.visH * 0.62 + 0.8, 3.5);
-    }
-
-    for (const mesh of this.forest.group.children) {
-      const side = mesh.userData.front as number | undefined;
-      if (!side) continue;
-      // The mesh origin is its outer bottom corner; pin it to the screen corner.
-      const fw = Math.max(4, this.visW * 0.3);
-      // Layer x = 0 is the outer edge, so the right corner is mirrored.
-      // At z = 2.5 the view is about 0.38 of its width at z = 0.
-      mesh.scale.set((-side * fw) / 12, fw / 12, 1);
-      mesh.position.set(side * this.visW * 0.4, -1.45, 2.5);
-    }
 
     const sep = portrait ? 0.26 : 0.27;
     this.catHome.set(-this.visW * sep, 0, 0);
@@ -207,6 +182,24 @@ export class Stage {
     this.particles.scale = pointScale;
     (this.flies.material as THREE.ShaderMaterial).uniforms.uScale.value = pointScale;
     this.applyMode(this.mode, 0);
+  }
+
+  /** Keep the front bushes in the bottom corners whatever the camera does. */
+  private placeFront(): void {
+    const z = 2.5;
+    const d = this.rig.z - z;
+    const halfH = d * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const bottom = this.rig.y + ((this.rig.lookY - this.rig.y) * d) / this.rig.z - halfH;
+    const halfW = halfH * this.camera.aspect;
+    for (const mesh of this.forest.group.children) {
+      const side = mesh.userData.front as number | undefined;
+      if (!side) continue;
+      mesh.visible = this.camera.aspect >= 0.9;
+      // Layer x = 0 is the outer edge, so the right corner is mirrored.
+      const fw = Math.max(3.2, halfW * 0.75);
+      mesh.scale.set((-side * fw) / 12, fw / 12, 1);
+      mesh.position.set(side * (halfW + 0.7), bottom - 0.35, z);
+    }
   }
 
   private frame(): void {
@@ -231,7 +224,6 @@ export class Stage {
     this.ring.material.uniforms.uLevel.value = THREE.MathUtils.damp(this.ring.material.uniforms.uLevel.value, this.level, 12, dt);
     this.ring.position.set(this.cat.root.position.x, 0.02, this.cat.root.position.z + 0.1);
     this.shafts.forEach((m, i) => (m.material.opacity = 0.035 + 0.025 * Math.sin(t * 0.4 + i * 1.7)));
-    this.leaves.forEach((l, i) => (l.rotation.z = Math.sin(t * 0.6 + i * 2) * 0.025 * drift));
 
     this.cat.look = THREE.MathUtils.damp(this.cat.look, this.reduced ? 0 : -this.parallax.x * 0.05, 4, dt);
     if (this.ghoul) this.ghoul.look = THREE.MathUtils.damp(this.ghoul.look, this.reduced ? 0 : this.parallax.x * 0.04, 3, dt);
@@ -246,6 +238,7 @@ export class Stage {
       const tip = this.wandTip();
       this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), GOLD, 0.1, 0.7, 0.2);
     }
+    this.placeFront();
     this.particles.update(dt);
     this.composer.render(dt);
     this.watchPerformance(dt);
@@ -284,7 +277,6 @@ export class Stage {
     if (this.ghoul) to(this.ghoul.material.uniforms.uTint.value, m.actor);
     this.shafts.forEach((s) => to(s.material.color, m.shaft));
     to((this.flies.material as THREE.ShaderMaterial).uniforms.uColor.value, m.fly);
-    this.leaves.forEach((l) => to((l.material as THREE.MeshBasicMaterial).color, m.leaves));
     this.actorTint = m.actor;
   }
   private actorTint = MOODS.dusk.actor;
@@ -301,9 +293,33 @@ export class Stage {
       map: { catX: -this.visW * 0.3, y: 2.3, lookY: 2.1 },
       battle: { catX: this.catHome.x, y: 1.7, lookY: portrait ? 0.4 : 0.75 },
     }[mode];
-    gsap.to(this.rig, { y: cfg.y, lookY: cfg.lookY, duration: seconds, ease: "power2.inOut" });
+    let { y, lookY } = cfg;
+    let scale = 1;
+    if (this.area && mode !== "map") {
+      // Put the feet just above the bottom of the free band and shrink the cast to fit in it.
+      const h = window.innerHeight;
+      const half = this.rig.z * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      const feet = (this.area.bottom - 8) / h;
+      lookY = (2 * feet - 1) * half;
+      y = lookY + 0.8;
+      const band = ((this.area.bottom - this.area.top) / h) * 2 * half;
+      scale = THREE.MathUtils.clamp(band / 2.75, 0.45, 1.05);
+    }
+    this.actorScale = scale;
+    gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut" });
     gsap.to(this.cat.root.position, { x: cfg.catX, duration: seconds, ease: "power2.inOut" });
+    for (const a of [this.cat, this.ghoul, this.friend])
+      if (a) gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut" });
+    gsap.to(this.ring.scale, { x: 2.6 * scale, y: 2.6 * scale, duration: seconds });
     if (this.ghoul) gsap.to(this.ghoul.root.position, { x: this.ghoulHome.x, duration: seconds, ease: "power2.inOut" });
+  }
+
+  /** Tell the stage which part of a small screen is not covered by UI (null: default framing). */
+  setArea(area: { top: number; bottom: number } | null): void {
+    const same = this.area?.top === area?.top && this.area?.bottom === area?.bottom;
+    if (same) return;
+    this.area = area;
+    if (this.cat) this.applyMode(this.mode, 0.6);
   }
 
   setListening(on: boolean): void {
@@ -330,6 +346,7 @@ export class Stage {
     const start = this.ghoulHome.clone().add(new THREE.Vector3(1.6, 0, -9));
     g.root.position.copy(start);
     g.material.uniforms.uTint.value.set(this.actorTint);
+    g.root.scale.setScalar(this.actorScale);
     g.dissolve = 1;
     this.ghoul = g;
     this.scene.add(g.root);
@@ -541,6 +558,7 @@ export class Stage {
     const f = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.7, sway: 0.03, breath: 0.03 });
     f.root.position.copy(this.ghoulHome);
     f.material.uniforms.uTint.value.set(this.actorTint);
+    f.root.scale.setScalar(this.actorScale);
     f.dissolve = 1;
     this.friend = f;
     this.scene.add(f.root);
