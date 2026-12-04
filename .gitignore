@@ -45,7 +45,7 @@ hotwords.txt
 export/
 *.translation
 
-# --- AI agent files. CLAUDE.md, .claude/ commands, docs/CLAUDE_CODE_PROMPT.md and AI_USAGE_LOG.md stay tracked. ---
+# --- AI agent files from other tools ---
 .remember/
 .claude/settings.local.json
 CLAUDE.local.md
@@ -65,8 +65,17 @@ desktop.ini
 ~$*
 *.log
 
+# --- Local agent tooling: kept out of git on purpose (team decision, commit 4465a4e). ---
+# AI_USAGE_LOG.md stays local but must be copied into the Technical Report.
 CLAUDE.md
 .claude/
+.agents/
+skills-lock.json
 docs/CLAUDE_CODE_PROMPT.md
-
+docs/superpowers/
 AI_USAGE_LOG.md
+
+# --- Third party clones that do not belong in this repo ---
+claude-skill-registry/
+claude-skills/
+three-agent-skills/
