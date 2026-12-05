@@ -53,6 +53,9 @@ uniform float uBlink;
 uniform vec4 uEyeA;
 uniform vec4 uEyeB;
 uniform vec3 uLid;
+uniform vec3 uGlowColor;
+uniform float uGlow;
+uniform float uClip;
 varying vec2 vUv;
 
 /* Closes an eyelid from the top over one eye ellipse. */
@@ -78,11 +81,15 @@ float noise(vec2 p) {
 void main() {
   vec4 c = texture2D(map, vUv);
   if (c.a < 0.02) discard;
+  // Sinking into the ground (whirlpool): hide what is below the surface.
+  if (vUv.y < uClip) discard;
   // The art has a pale ground ellipse under the feet; the scene draws its own shadow.
   if (vUv.y < 0.075 && dot(c.rgb, vec3(0.299, 0.587, 0.114)) > 0.34) discard;
   c.rgb = eyelid(eyelid(c.rgb, uEyeA), uEyeB);
   float shade = mix(0.8, 1.06, smoothstep(0.0, 1.0, vUv.y));
   vec3 col = c.rgb * uTint * shade;
+  // Element light on the body (burning, electric, frost), stronger on bright parts.
+  col += uGlowColor * uGlow * (0.35 + 0.65 * dot(c.rgb, vec3(0.333)));
   col = mix(col, vec3(1.0), uFlash);
   if (uDissolve > 0.0) {
     float n = noise(vUv * 9.0) * 0.7 + noise(vUv * 27.0) * 0.3;
@@ -118,6 +125,12 @@ export class Actor {
   shiftX = 0;
   /** Extra head tilt on top of the idle motion, tweened by the game. */
   tilt = 0;
+  /** Turn around the vertical axis, in radians (whirlpool, knockback). */
+  spin = 0;
+  /** 0 to 1: how far the body has sunk into the ground. */
+  sink = 0;
+  /** Fast random shake of the body (electric shock, fear), in world units. */
+  jitter = 0;
   private offsetX = 0;
   private nextBlink = 1.5;
   private blinkFrom = -1;
@@ -147,6 +160,9 @@ export class Actor {
         uEyeA: { value: new THREE.Vector4() },
         uEyeB: { value: new THREE.Vector4() },
         uLid: { value: new THREE.Color("#452b45") },
+        uGlowColor: { value: new THREE.Color(0, 0, 0) },
+        uGlow: { value: 0 },
+        uClip: { value: 0 },
       },
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 36, 36).translate(0, 0.5, 0), this.material);
@@ -216,9 +232,13 @@ export class Actor {
     const sy = (1 + breath) * (1 - this.squash);
     const sx = (1 - breath * 0.6) * (1 + this.squash * 0.7);
     this.body.scale.set(sx, sy, 1);
-    this.body.position.y = hover + this.lift;
-    this.body.position.x = this.shiftX + this.offsetX;
+    const jx = this.jitter > 0 ? (Math.random() - 0.5) * this.jitter : 0;
+    const jy = this.jitter > 0 ? (Math.random() - 0.5) * this.jitter * 0.5 : 0;
+    this.body.position.y = hover + this.lift - this.sink * o.height + jy;
+    this.body.position.x = this.shiftX + this.offsetX + jx;
     this.body.rotation.z = this.lean + this.look;
+    this.body.rotation.y = this.spin;
+    this.material.uniforms.uClip.value = this.sink;
     const air = hover + this.lift;
     const s = this.width * 0.8 * (1 - Math.min(0.5, air * 0.25));
     this.shadow.scale.set(s, s * 0.3, 1);
@@ -236,6 +256,15 @@ export class Actor {
   }
   get opacity(): number {
     return this.material.uniforms.uOpacity.value;
+  }
+  set glow(v: number) {
+    this.material.uniforms.uGlow.value = v;
+  }
+  get glow(): number {
+    return this.material.uniforms.uGlow.value;
+  }
+  get glowColor(): THREE.Color {
+    return this.material.uniforms.uGlowColor.value;
   }
   set dissolve(v: number) {
     this.material.uniforms.uDissolve.value = v;
