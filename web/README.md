@@ -59,17 +59,20 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 | `src/asr/` | fbank, zipformer greedy decoder, worker, model download and cache |
 | `src/audio/` | Mic capture, AudioWorklet, resampler, WAV replay |
 | `src/reading/` | Live and final word alignment, WER |
-| `src/game/` | Content (scrolls, respellings, hints), listening turn logic, progress and export, sounds, local example voice |
-| `src/scene/` | three.js stage, vector forest drawn as SVG (`forest.ts`), animated sprite actors with blink, tail and head motion (`actor.ts`, `poses.ts`), particles and light effects |
+| `src/game/` | Spell book (`spells.ts`, 14 spells x 4 levels), content (levels, respellings, hints), listening turn logic, progress and export, sounds, local example voice |
+| `src/scene/` | three.js stage, vector forest drawn as SVG (`forest.ts`), animated sprite actors with blink, tail and head motion (`actor.ts`, `poses.ts`), particles and light effects, spell effects per spell (`spells/`: charge, attack, defense, building blocks) |
 | `src/ui/` | Screens: title, map, reading, word practice, settings |
 | `tests/` | Vitest unit tests |
-| `tools/` | ASR parity check, browser smoke test, reference fixtures |
+| `tools/` | ASR parity check, browser smoke test, spell effect screenshots (`spells.mjs`, dev server only), reference fixtures |
 | `public/assets/` | Sprites copied from `godot/assets` |
 | `design_references/` | Design prompts used as inspiration (Meadowbell, SkyPrompt). Kept local, git ignores it |
 
 ## Game modes
 
-- **Mantra** (scroll reading): read a sentence, words light up while heard, 1 to 3 stars. 4 chapters.
+- **Mantra** (scroll reading): read a spell aloud, words light up while heard, 1 to 3 stars. 4 chapters are the 4 levels of the spell book: the same 14 spells, each with the same effect at every level, but a longer incantation with rarer words (team design, CSV "SpellSpeak spells per level").
+  - Attack spells (10): every clear word grows a charge orb on the wand; when the reading ends the spell is released with power = clear words / all words. Below 25% it fizzles (design rule).
+  - Defense spells (4): the ghoul gathers 5 ice shards while you read and the shield grows with each clear word; at the end the shield stops round(power x 5) shards.
+  - The result sheet appears after the spell has played, and the characters always stand in the free band above the parchment.
 - **Tantangan Kilat**: offered after 2 stars. Time limit, the ghoul walks closer, clear words push it back. Attempts are exported with `"challenge": true`; analyse them separately, since reading fast changes the error rate.
 - **Latih kata**: single word with respelling, mouth hint, local example voice. Help grows after each miss.
 
