@@ -1,11 +1,12 @@
 /**
- * Game content. Sentences and respellings are written by the team for practice;
- * they are design content, not data or results.
+ * Game content. Each chapter is one level of the spell book (see spells.ts):
+ * the same 14 spells, with longer incantations and rarer words at each level.
  *
- * Respelling uses Indonesian letter sounds. A part in [brackets] is the sound
- * being trained; it is drawn in colour and has a hint. Hints are drafts to check
- * with a phonetics source (see docs/GAME_DESIGN.md).
+ * Respellings use Indonesian letter sounds. A part in [brackets] is the sound
+ * being trained; it is drawn in colour and has a hint. Respellings and hints are
+ * drafts to check with a phonetics source (see docs/GAME_DESIGN.md).
  */
+import { SPELLS, type Spell } from "./spells";
 
 export type SoundId = "th" | "dh" | "v" | "ae" | "cluster";
 
@@ -41,168 +42,90 @@ export interface PracticeWord {
 export interface Scroll {
   id: string;
   text: string;
+  spell: Spell;
   words: PracticeWord[];
 }
 
 export interface Chapter {
   id: string;
+  level: number;
   title: string;
   place: string;
-  sound: SoundId;
-  /** Ghoul sprite index for each scroll, and the friend freed at the end. */
+  /** One line about what changes at this level. */
+  blurb: string;
+  /** Ghoul sprite index for each scroll (cycled), and the friend freed at the end. */
   ghouls: number[];
   friend: "bunny" | "fox" | "none";
   scrolls: Scroll[];
 }
 
-const w = (word: string, say: string, sound: SoundId): PracticeWord => ({ word, say, sound });
+/** Drill words that appear in the incantations, with their respelling. Drafts. */
+const DRILLS: Record<string, [string, SoundId]> = {
+  three: ["[th]rii", "th"],
+  thunder: ["[th]ander", "th"],
+  throw: ["[th]rou", "th"],
+  thaw: ["[th]o", "th"],
+  through: ["[th]ru", "th"],
+  throughout: ["[th]ruaut", "th"],
+  thoroughly: ["[th]aroli", "th"],
+  thick: ["[th]ik", "th"],
+  thickest: ["[th]ikest", "th"],
+  thorny: ["[th]orni", "th"],
+  throne: ["[th]roun", "th"],
+  throats: ["[th]routs", "th"],
+  thousand: ["[th]auzend", "th"],
+  path: ["pae[th]", "th"],
+  their: ["[dh]eer", "dh"],
+  these: ["[dh]iiz", "dh"],
+  this: ["[dh]is", "dh"],
+  that: ["[dh]aet", "dh"],
+  those: ["[dh]ouz", "dh"],
+  them: ["[dh]em", "dh"],
+  weathered: ["we[dh]erd", "dh"],
+  valley: ["[v]aeli", "v"],
+  villain: ["[v]ilen", "v"],
+  vicious: ["[v]ishes", "v"],
+  violent: ["[v]aielent", "v"],
+  fervent: ["fer[v]ent", "v"],
+  everything: ["e[v]rithing", "v"],
+  back: ["b[ae]k", "ae"],
+  backward: ["b[ae]kwerd", "ae"],
+  beast: ["bii[st]", "cluster"],
+  frost: ["fro[st]", "cluster"],
+  bind: ["bai[nd]", "cluster"],
+  wind: ["wi[nd]", "cluster"],
+  winds: ["wi[ndz]", "cluster"],
+  shards: ["shar[dz]", "cluster"],
+};
 
-export const CHAPTERS: Chapter[] = [
-  {
-    id: "c1",
-    title: "Hutan Bisik",
-    place: "Gerbang hutan",
-    sound: "th",
-    ghouls: [3, 6, 0],
-    friend: "bunny",
-    scrolls: [
-      {
-        id: "c1s1",
-        text: "I think the three paths meet here.",
-        words: [w("think", "[th]ingk", "th"), w("three", "[th]rii", "th"), w("paths", "pae[th]s", "th")],
-      },
-      {
-        id: "c1s2",
-        text: "This is the thing that my mother told me.",
-        words: [w("this", "[dh]is", "dh"), w("thing", "[th]ing", "th"), w("mother", "ma[dh]er", "dh")],
-      },
-      {
-        id: "c1s3",
-        text: "Thank you for the warm weather this month.",
-        words: [w("thank", "[th]aengk", "th"), w("weather", "we[dh]er", "dh"), w("month", "man[th]", "th")],
-      },
-      {
-        id: "c1s4",
-        text: "Both brothers thanked their father together.",
-        words: [w("both", "bo[th]", "th"), w("brothers", "bra[dh]ers", "dh"), w("together", "tuge[dh]er", "dh")],
-      },
-      {
-        id: "c1s5",
-        text: "Three thin moths flew through the north path.",
-        words: [w("thin", "[th]in", "th"), w("through", "[th]ru", "th"), w("north", "nor[th]", "th")],
-      },
-    ],
-  },
-  {
-    id: "c2",
-    title: "Lembah Angin",
-    place: "Tepi sungai",
-    sound: "v",
-    ghouls: [2, 7, 9],
-    friend: "fox",
-    scrolls: [
-      {
-        id: "c2s1",
-        text: "A very fine vine grew over the fence.",
-        words: [w("very", "[v]eri", "v"), w("vine", "[v]ain", "v"), w("over", "o[v]er", "v")],
-      },
-      {
-        id: "c2s2",
-        text: "Five voices called from the far valley.",
-        words: [w("five", "fai[v]", "v"), w("voices", "[v]oisis", "v"), w("valley", "[v]aeli", "v")],
-      },
-      {
-        id: "c2s3",
-        text: "We gave the brave fox a velvet cover.",
-        words: [w("gave", "gei[v]", "v"), w("velvet", "[v]el[v]et", "v"), w("cover", "ka[v]er", "v")],
-      },
-      {
-        id: "c2s4",
-        text: "Every evening the village visits the river.",
-        words: [w("every", "e[v]ri", "v"), w("village", "[v]ilij", "v"), w("river", "ri[v]er", "v")],
-      },
-      {
-        id: "c2s5",
-        text: "I love the vivid violet van.",
-        words: [w("love", "la[v]", "v"), w("vivid", "[v]i[v]id", "v"), w("violet", "[v]aiolet", "v")],
-      },
-    ],
-  },
-  {
-    id: "c3",
-    title: "Menara Bulan",
-    place: "Puncak menara",
-    sound: "ae",
-    ghouls: [8, 1, 5, 4],
-    friend: "none",
-    scrolls: [
-      {
-        id: "c3s1",
-        text: "The bad cat sat on the red bed.",
-        words: [w("bad", "b[ae]d", "ae"), w("cat", "k[ae]t", "ae"), w("sat", "s[ae]t", "ae")],
-      },
-      {
-        id: "c3s2",
-        text: "The men helped the old man carry his bag.",
-        words: [w("man", "m[ae]n", "ae"), w("helped", "hel[pt]", "cluster"), w("bag", "b[ae]g", "ae")],
-      },
-      {
-        id: "c3s3",
-        text: "She asked me to read the texts from last month.",
-        words: [w("asked", "ae[skt]", "cluster"), w("texts", "te[ksts]", "cluster"), w("last", "l[ae]st", "ae")],
-      },
-      {
-        id: "c3s4",
-        text: "That black hat has a magic band.",
-        words: [w("black", "bl[ae]k", "ae"), w("hat", "h[ae]t", "ae"), w("magic", "m[ae]jik", "ae")],
-      },
-      {
-        id: "c3s5",
-        text: "The happy man packed his jacket and a map.",
-        words: [w("happy", "h[ae]pi", "ae"), w("packed", "p[ae]kt", "ae"), w("map", "m[ae]p", "ae")],
-      },
-      {
-        id: "c3s6",
-        text: "Pat said the pen and the pan are on the desk.",
-        words: [
-          { word: "pat", say: "P[ae]t", sound: "ae", display: "Pat" },
-          w("pan", "p[ae]n", "ae"),
-          w("pen", "pen", "ae"),
-        ],
-      },
-    ],
-  },
-  {
-    id: "c4",
-    title: "Gua Gema",
-    place: "Mulut gua",
-    sound: "cluster",
-    ghouls: [5, 9, 2, 6],
-    friend: "none",
-    scrolls: [
-      {
-        id: "c4s1",
-        text: "She asked if he helped last night.",
-        words: [w("asked", "ae[skt]", "cluster"), w("helped", "hel[pt]", "cluster"), w("last", "lae[st]", "cluster")],
-      },
-      {
-        id: "c4s2",
-        text: "The months passed and the tests ended.",
-        words: [w("months", "man[ths]", "cluster"), w("passed", "pae[st]", "cluster"), w("tests", "te[sts]", "cluster")],
-      },
-      {
-        id: "c4s3",
-        text: "He texts his friends and jumps for joy.",
-        words: [w("texts", "te[ksts]", "cluster"), w("friends", "fre[ndz]", "cluster"), w("jumps", "ja[mps]", "cluster")],
-      },
-      {
-        id: "c4s4",
-        text: "The world needs kind hands and bright minds.",
-        words: [w("world", "wor[ld]", "cluster"), w("hands", "hae[ndz]", "cluster"), w("minds", "mai[ndz]", "cluster")],
-      },
-    ],
-  },
+function drillsIn(text: string): PracticeWord[] {
+  const seen = new Set<string>();
+  const out: PracticeWord[] = [];
+  for (const raw of text.toLowerCase().split(" ")) {
+    const word = raw.replace(/[^a-z']/g, "");
+    const d = DRILLS[word];
+    if (!d || seen.has(word)) continue;
+    seen.add(word);
+    out.push({ word, say: d[0], sound: d[1] });
+  }
+  return out;
+}
+
+const META: Omit<Chapter, "level" | "scrolls">[] = [
+  { id: "c1", title: "Hutan Bisik", place: "Level 1, gerbang hutan", blurb: "Mantra pendek, tiga sampai empat kata.", ghouls: [3, 6, 0], friend: "bunny" },
+  { id: "c2", title: "Lembah Angin", place: "Level 2, tepi sungai", blurb: "Efeknya sama, mantranya lebih panjang.", ghouls: [2, 7, 9], friend: "fox" },
+  { id: "c3", title: "Menara Bulan", place: "Level 3, puncak menara", blurb: "Kata yang lebih jarang: scorch, fracture, boulders.", ghouls: [8, 1, 5, 4], friend: "none" },
+  { id: "c4", title: "Gua Gema", place: "Level 4, mulut gua", blurb: "Mantra terpanjang dengan kosakata paling sulit.", ghouls: [5, 9, 2, 6], friend: "none" },
 ];
+
+export const CHAPTERS: Chapter[] = META.map((m, i) => ({
+  ...m,
+  level: i + 1,
+  scrolls: SPELLS.map((spell) => {
+    const text = spell.lines[i];
+    return { id: `l${i + 1}-${spell.id}`, text, spell, words: drillsIn(text) };
+  }),
+}));
 
 export interface SaySegment {
   text: string;
