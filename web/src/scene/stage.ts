@@ -13,8 +13,11 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { Actor } from "./actor";
 import { buildForest, type Forest } from "./forest";
 import { CAT_ATTACK, CAT_READY, type Pose } from "./poses";
-import { fireflies, magicRing, orb, Particles } from "./fx";
+import { fireflies, magicRing, Particles } from "./fx";
 import { lightShaft, radialGlow } from "./textures";
+import type { Spell } from "../game/spells";
+import { Caster } from "./spells/caster";
+import type { FxHost } from "./spells/scope";
 
 export type StageMode = "title" | "map" | "battle";
 
@@ -88,6 +91,9 @@ export class Stage {
   private area: { top: number; bottom: number } | null = null;
   private actorScale = 1;
   private ghoulHome = new THREE.Vector3();
+  private caster!: Caster;
+  private readonly flashPlane = overlay(THREE.AdditiveBlending, 31);
+  private readonly dimPlane = overlay(THREE.NormalBlending, 30);
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -111,7 +117,7 @@ export class Stage {
   }
 
   async load(): Promise<void> {
-    const names = [CAT_READY.texture, CAT_ATTACK.texture, "friend_bunny", "friend_fox", ...Array.from({ length: 10 }, (_, i) => `ghoul_${i}`)];
+    const names = [CAT_READY.texture, CAT_ATTACK.texture, "friend_bunny", "friend_fox", "spell_fireball", ...Array.from({ length: 10 }, (_, i) => `ghoul_${i}`)];
     await Promise.all(
       names.map(async (n) => {
         const t = await this.loader.loadAsync(ASSET(`${n}.png`));
@@ -157,6 +163,40 @@ export class Stage {
     this.setCatPose(CAT_READY);
     s.add(this.cat.root);
     s.add(this.particles.points);
+
+    // Only the 3D spell props (rocks, roots, ice) use lit materials.
+    const sun = new THREE.DirectionalLight("#fff1d6", 2.2);
+    sun.position.set(-3, 6, 5);
+    s.add(new THREE.HemisphereLight("#dff3ff", "#3b2f22", 1.4), sun);
+    this.dimPlane.material.color.set("#0a0718");
+    s.add(this.flashPlane, this.dimPlane);
+    this.caster = new Caster(this.fxHost());
+  }
+
+  /** What the spell effects may use; see spells/scope.ts. */
+  private fxHost(): FxHost {
+    const stage = this;
+    return {
+      scene: this.scene,
+      particles: this.particles,
+      glow: this.glow,
+      reduced: this.reduced,
+      cat: this.cat,
+      ghoul: () => this.ghoul,
+      texture: (name) => this.tex.get(name)!,
+      wandTip: () => this.wandTip(),
+      view: () => ({ width: this.visW, top: this.rig.lookY + this.visH / 2 + 0.5 }),
+      shake: (a) => this.shake(a),
+      flash(color, amount, seconds = 0.35) {
+        if (stage.reduced) amount *= 0.4;
+        stage.flashPlane.material.color.copy(color);
+        gsap.fromTo(stage.flashPlane.material, { opacity: amount }, { opacity: 0, duration: seconds, ease: "power2.out" });
+      },
+      dim(amount, seconds) {
+        gsap.to(stage.dimPlane.material, { opacity: amount, duration: seconds, ease: "power2.inOut" });
+      },
+      strike: () => this.strike(),
+    };
   }
 
   /** Fit the layers and the character spots to the current window. */
@@ -231,12 +271,18 @@ export class Stage {
       this.nextFidget = t + 6 + Math.random() * 5;
       if (!this.listening && !this.reduced) this.fidget();
     }
+    this.caster.update(t, dt);
+    // The overlays stay in front of the camera wherever it drifts.
+    for (const o of [this.flashPlane, this.dimPlane]) {
+      o.visible = o.material.opacity > 0.002;
+      o.position.set(this.camera.position.x, this.camera.position.y, this.camera.position.z - 1);
+    }
     this.cat.update(t);
     this.ghoul?.update(t);
     this.friend?.update(t);
     if (this.level > 0.15 && Math.random() < this.level * 0.6) {
       const tip = this.wandTip();
-      this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), GOLD, 0.1, 0.7, 0.2);
+      this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), this.caster.color, 0.1, 0.7, 0.2);
     }
     this.placeFront();
     this.particles.update(dt);
@@ -364,38 +410,71 @@ export class Stage {
     await tl;
   }
 
-  /** The wizard casts one spark at the ghoul (one word read clearly). */
-  castWord(): void {
-    // Several words can light up in one transcript update; space the spells out.
+  // ------------------------------------------------------------ spells
+
+  /** The spell of this reading: its element colours the rune ring and the wand. */
+  prepareSpell(spell: Spell): void {
+    this.caster.prepare(spell);
+    gsap.to(this.ring.material.uniforms.uColor.value, { ...rgb(this.caster.color), duration: 0.6 });
+  }
+
+  /** Reading starts: charge orb or shield appears, the ghoul gathers ice for defense spells. */
+  beginSpell(): void {
+    this.caster.begin();
+  }
+
+  /** A word was read clearly; f is the share of words lit so far. */
+  chargeWord(f: number): void {
     const now = this.timer.getElapsed();
     const wait = Math.max(0, this.lastCastAt + 0.09 - now);
     this.lastCastAt = now + wait;
-    if (wait > 0) gsap.delayedCall(wait, () => this.castNow());
-    else this.castNow();
+    gsap.delayedCall(wait, () => {
+      this.caster.charge(f);
+      this.particles.burst(this.wandTip(), this.caster.color, 10, 1.6, 0.14);
+      gsap.fromTo(this.cat, { squash: 0.06 }, { squash: 0, duration: 0.35, ease: "back.out(3)" });
+      // Tantangan Kilat: every clear word pushes the approaching ghoul back a little.
+      if (this.ghoul && this.advance) this.pushBack(this.ghoul);
+    });
   }
 
-  /**
-   * One spell: wind up in the ready pose, snap into the attack pose as the orb
-   * leaves the wand, hold, then relax. Words read in a row keep the wand out.
-   */
-  private castNow(): void {
+  /** Reading ended: the spell plays at strength `power` (0 to 1). */
+  async releaseSpell(power: number): Promise<void> {
+    this.ghoulStop();
+    await this.caster.release(power);
+  }
+
+  /** A practice word was clear: a happy hop with sparks from the wand. */
+  sparkle(): void {
+    this.cheer();
+    this.particles.burst(this.wandTip(), this.caster.color, 22, 2.4, 0.18);
+  }
+
+  hasGhoul(): boolean {
+    return this.ghoul !== null;
+  }
+
+  /** Attack pose with a lunge; relaxes by itself after a moment. */
+  private strike(): void {
     const cat = this.cat;
     this.castTimer?.kill();
     gsap.killTweensOf(cat, "squash,lean,shiftX");
-    const strike = () => {
-      this.setCatPose(CAT_ATTACK);
-      this.launchSpell();
-    };
-    const tl = gsap.timeline();
-    if (this.pose === CAT_ATTACK) {
-      tl.call(strike).fromTo(cat, { shiftX: 0.06, squash: 0.07 }, { shiftX: 0.18, squash: -0.03, duration: 0.18, ease: "back.out(3)" });
-    } else {
-      tl.to(cat, { squash: 0.13, lean: 0.09, shiftX: -0.12, duration: this.reduced ? 0 : 0.12, ease: "power2.out" })
-        .call(strike)
-        .to(cat, { squash: -0.07, lean: -0.08, shiftX: 0.2, duration: 0.13, ease: "power4.out" })
-        .to(cat, { squash: 0, lean: -0.03, shiftX: 0.18, duration: 0.25, ease: "power2.out" });
-    }
-    this.castTimer = gsap.delayedCall(1, () => this.relax());
+    gsap
+      .timeline()
+      .to(cat, { squash: 0.13, lean: 0.09, shiftX: -0.12, duration: this.reduced ? 0 : 0.12, ease: "power2.out" })
+      .call(() => this.setCatPose(CAT_ATTACK))
+      .to(cat, { squash: -0.07, lean: -0.08, shiftX: 0.2, duration: 0.13, ease: "power4.out" })
+      .to(cat, { squash: 0, lean: -0.03, shiftX: 0.18, duration: 0.25, ease: "power2.out" });
+    this.castTimer = gsap.delayedCall(1.3, () => this.relax());
+  }
+
+  private pushBack(g: Actor): void {
+    if (!this.advance) return;
+    const back = Math.min(this.ghoulHome.x, g.root.position.x + 0.35);
+    const left = this.advance.duration() - this.advance.time();
+    this.advance.kill();
+    g.root.position.x = back;
+    this.advance = gsap.to(g.root.position, { x: this.cat.root.position.x + 1.7, duration: Math.max(0.5, left), ease: "none" });
+    gsap.fromTo(g, { shiftX: 0.3 }, { shiftX: 0, duration: 0.5, ease: "power3.out" });
   }
 
   private relax(): void {
@@ -416,53 +495,6 @@ export class Stage {
 
   private wandTip(): THREE.Vector3 {
     return this.cat.pointAt(this.pose.wand[0], this.pose.wand[1]);
-  }
-
-  private launchSpell(): void {
-    const ghoul = this.ghoul;
-    const from = this.wandTip();
-    const to = ghoul ? ghoul.pointAt(0.5, 0.5) : from.clone().add(new THREE.Vector3(4, 0.5, 0));
-    const ctrl = from.clone().lerp(to, 0.5).add(new THREE.Vector3(0, 1.4 + Math.random() * 0.6, 0));
-    const o = orb(this.glow, GOLD.clone().multiplyScalar(2.2));
-    o.scale.setScalar(0.55);
-    this.scene.add(o);
-    const curve = new THREE.QuadraticBezierCurve3(from, ctrl, to);
-    const state = { t: 0 };
-    gsap.to(state, {
-      t: 1,
-      duration: 0.42,
-      ease: "power1.in",
-      onUpdate: () => {
-        curve.getPoint(state.t, o.position);
-        for (let k = 0; k < 2; k++)
-          this.particles.emit(o.position, new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.5, 0), GOLD, 0.13, 0.35);
-      },
-      onComplete: () => {
-        this.scene.remove(o);
-        o.material.dispose();
-        this.particles.burst(to, GOLD, 26, 3.2, 0.24);
-        if (ghoul) this.hit(ghoul);
-      },
-    });
-  }
-
-  private hit(g: Actor): void {
-    gsap.killTweensOf(g, "flash,lean,squash,shiftX");
-    gsap
-      .timeline()
-      .set(g, { flash: 0.9 })
-      .to(g, { flash: 0, duration: 0.35, ease: "power2.out" })
-      .fromTo(g, { lean: -0.22, squash: 0.16 }, { lean: 0, squash: 0, duration: 0.7, ease: "elastic.out(1, 0.35)" }, 0)
-      .fromTo(g, { shiftX: 0.35 }, { shiftX: 0, duration: 0.6, ease: "power3.out" }, 0);
-    // In Tantangan Kilat each clear word also pushes the approaching ghoul back a little.
-    if (this.advance) {
-      const back = Math.min(this.ghoulHome.x, g.root.position.x + 0.35);
-      const left = this.advance.duration() - this.advance.time();
-      this.advance.kill();
-      g.root.position.x = back;
-      this.advance = gsap.to(g.root.position, { x: this.cat.root.position.x + 1.7, duration: Math.max(0.5, left), ease: "none" });
-    }
-    this.shake(0.06);
   }
 
   /** A word the model did not hear clearly: the ghoul taunts, no punishment. */
@@ -573,6 +605,8 @@ export class Stage {
 
   /** Leaving a reading: the ghoul fades back into the mist. */
   dismissGhoul(): void {
+    this.caster.clear();
+    this.dimPlane.material.opacity = 0;
     const g = this.ghoul;
     if (!g) return;
     this.ghoulStop();
@@ -671,4 +705,20 @@ export class Stage {
     this.scene.remove(a.root);
     a.dispose();
   }
+}
+
+/** A big plane kept just in front of the camera, for screen flashes and storms. */
+function overlay(blending: THREE.Blending, order: number): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(6, 6),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, blending, depthTest: false, depthWrite: false, fog: false }),
+  );
+  m.renderOrder = order;
+  m.visible = false;
+  m.frustumCulled = false;
+  return m;
+}
+
+function rgb(c: THREE.Color): { r: number; g: number; b: number } {
+  return { r: c.r, g: c.g, b: c.b };
 }
