@@ -11,20 +11,29 @@ import { CHAPTERS, findScroll, SOUNDS, type PracticeWord } from "../game/content
 import { listen, percentile, type Outcome, type Turn } from "../game/listen";
 import { progress, starsFor } from "../game/progress";
 import { sfx } from "../game/sfx";
+import { KIND_LABEL } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment, type WordResult } from "../reading/align";
 import { followArea } from "./area";
 import { clear, h, icon } from "./dom";
 import { mapScreen, stars } from "./map";
 import { openPractice } from "./practice";
 
-type State = "ready" | "listening" | "scoring" | "result";
+type State = "ready" | "listening" | "scoring" | "casting" | "result";
 
-const HEADLINES = [
-  "Hantu masih kuat. Baca pelan-pelan, satu kata satu kata.",
-  "Hantu melemah. Sedikit lagi!",
-  "Hantu lenyap!",
-  "Sempurna! Hantu lenyap jadi cahaya.",
-];
+const HEADLINES = {
+  attack: [
+    "Mantranya padam. Baca pelan-pelan, satu kata satu kata.",
+    "Hantu melemah. Sedikit lagi!",
+    "Hantu lenyap!",
+    "Sempurna! Hantu lenyap jadi cahaya.",
+  ],
+  defense: [
+    "Perisainya belum jadi. Baca pelan-pelan, satu kata satu kata.",
+    "Sebagian es tembus. Sedikit lagi!",
+    "Perisaimu menahan serangan, hantu kabur!",
+    "Sempurna! Tidak ada es yang tembus.",
+  ],
+};
 
 /** Game design rules, not measurements. */
 const TURN_SECONDS = (words: number) => 6 + words * 1.4;
@@ -34,6 +43,7 @@ const STUCK_MS = 4000;
 export function readingScreen(root: HTMLElement, scrollId: string): () => void {
   const found = findScroll(scrollId)!;
   const { chapter, scroll, index } = found;
+  const spell = scroll.spell;
   const ref = normalizeWords(scroll.text);
   let state: State = "ready";
   let turn: Turn | null = null;
@@ -48,7 +58,9 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
 
   app.stage.setMode("battle");
   app.stage.setMood(chapter.id);
-  void app.stage.summonGhoul(chapter.ghouls[index % chapter.ghouls.length]);
+  const ghoulIndex = chapter.ghouls[index % chapter.ghouls.length];
+  void app.stage.summonGhoul(ghoulIndex);
+  app.stage.prepareSpell(spell);
 
   // One span per word of the sentence; punctuation stays attached for display.
   const spans: HTMLSpanElement[] = [];
@@ -68,14 +80,22 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
   const hint = h("p.hint", {}, "");
   const timerBar = h("div.timer", { hidden: true, "aria-hidden": "true" }, h("i"));
   const result = h("div.result", { hidden: true });
-  const parchment = h("div.parchment", {}, timerBar, sentence, heard, h("div.controls", {}, meter, action), hint, result);
+  const spellHead = h(
+    "p.spell-head",
+    {},
+    h("span.spell-badge", { dataset: { element: spell.element } }, spell.name),
+    h("span.spell-kind", { dataset: { kind: spell.kind } }, KIND_LABEL[spell.kind]),
+    h("span.spell-effect", {}, spell.effect),
+  );
+  const parchment = h("div.parchment", {}, timerBar, spellHead, sentence, heard, h("div.controls", {}, meter, action), hint, result);
 
   const setAction = () => {
     clear(action);
     const ready = app.model.status === "ready";
-    action.disabled = state === "scoring" || (state === "ready" && !ready);
+    action.disabled = state === "scoring" || state === "casting" || (state === "ready" && !ready);
     if (state === "listening") action.append(icon("mic"), "Selesai membaca");
     else if (state === "scoring") action.append("Menilai...");
+    else if (state === "casting") action.append("Mantra dilepas...");
     else if (!ready) action.append(app.model.status === "failed" ? "Model gagal dimuat" : "Menyiapkan telinga sihir...");
     else action.append(icon(challenge ? "bolt" : "mic"), challenge ? "Mulai tantangan" : state === "result" ? "Baca lagi" : "Mulai baca");
     parchment.dataset.state = state;
@@ -93,7 +113,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       litOnce.add(i);
       spans[i].classList.add("ignite");
       sfx.word(litOnce.size - 1);
-      app.stage.castWord();
+      app.stage.chargeWord(litOnce.size / ref.length);
     }
     if (live.cursor !== lastCursor) {
       lastCursor = live.cursor;
@@ -129,6 +149,8 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     spans.forEach((s) => s.classList.remove("lit", "here", "ignite", "miss", "sub"));
     spans[0]?.classList.add("here");
     heard.textContent = "";
+    if (!app.stage.hasGhoul()) void app.stage.summonGhoul(ghoulIndex);
+    app.stage.beginSpell();
     app.stage.setListening(true);
     setAction();
     turn = listen(app.asr, app.source, {
@@ -166,6 +188,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     app.stage.setListening(false);
     if (o.reason === "error" || o.reason === "nospeech" || !o.final.text) {
       state = "ready";
+      void app.stage.releaseSpell(0);
       if (challenge) app.stage.ghoulRetreat();
       timerBar.hidden = true;
       spans.forEach((s) => s.classList.remove("here"));
@@ -183,7 +206,8 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
   };
 
   const showResult = (a: FinalAlignment, o: Outcome, seconds: number) => {
-    state = "result";
+    // The result sheet waits until the spell has played, so it never hides the effect.
+    state = "casting";
     timerBar.hidden = true;
     const correct = a.words.filter((w) => w.status === "correct").length;
     const n = starsFor(correct, ref.length);
@@ -225,21 +249,36 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       if (w.status === "substituted") s.title = `Terdengar: ${w.heard}`;
       else s.removeAttribute("title");
     });
-    if (a.words.some((w) => w.status !== "correct")) {
-      app.stage.missWord();
-      sfx.soft();
-    }
+    const missed = a.words.some((w) => w.status !== "correct");
+    if (missed) sfx.soft();
 
-    if (wasChallenge && !beatClock) app.stage.ghoulBump();
-    else if (n >= 2) {
-      app.stage.ghoulStop();
-      void app.stage.banishGhoul().then(() => {
-        if (!alive) return;
-        if (!wasDone && nowDone && chapter.friend !== "none") void app.stage.freeFriend(chapter.friend);
-        else app.stage.celebrate();
-      });
-      sfx.win();
-    } else app.stage.ghoulHolds();
+    // The spell plays first, at the strength the reading earned; then the ghoul reacts.
+    let revealed = false;
+    const reveal = () => {
+      if (revealed || !alive) return;
+      revealed = true;
+      state = "result";
+      result.hidden = false;
+      setAction();
+    };
+    const fallback = window.setTimeout(reveal, 6000);
+    void app.stage.releaseSpell(correct / ref.length).then(() => {
+      window.clearTimeout(fallback);
+      if (!alive) return;
+      window.setTimeout(reveal, n >= 2 && !(wasChallenge && !beatClock) ? 700 : 350);
+      if (wasChallenge && !beatClock) app.stage.ghoulBump();
+      else if (n >= 2) {
+        sfx.win();
+        void app.stage.banishGhoul().then(() => {
+          if (!alive) return;
+          if (!wasDone && nowDone && chapter.friend !== "none") void app.stage.freeFriend(chapter.friend);
+          else app.stage.celebrate();
+        });
+      } else {
+        if (missed) app.stage.missWord();
+        app.stage.ghoulHolds();
+      }
+    });
 
     const practiceFor = (i: number): PracticeWord => {
       const word = a.words[i].word;
@@ -247,7 +286,8 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       return scroll.words.find((p) => p.word === word) ?? { word, say: shown, sound: null, display: shown };
     };
     const weakIdx = a.words.map((w, i) => (w.status === "correct" ? -1 : i)).filter((i) => i >= 0);
-    const chips = (weakIdx.length ? weakIdx.slice(0, 4).map(practiceFor) : scroll.words).map((p) =>
+    const chipWords = weakIdx.length ? weakIdx.slice(0, 4).map(practiceFor) : scroll.words;
+    const chips = chipWords.map((p) =>
       h("button.chip", { type: "button", onclick: () => openPractice(p) }, p.display ?? p.word),
     );
     const notes = weakIdx.slice(0, 3).map((i) => h("li", {}, explain(a.words[i], practiceFor(i))));
@@ -261,7 +301,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
         : n >= 2
           ? "Hampir! Hantu sampai duluan."
           : "Hantu sampai duluan. Pelan tapi jelas lebih baik."
-      : HEADLINES[n];
+      : HEADLINES[spell.kind][n];
     const sub = wasChallenge
       ? `${correct} dari ${ref.length} kata jelas dalam ${seconds.toFixed(1)} detik. Batas: ${limit.toFixed(1)} detik.`
       : `${correct} dari ${ref.length} kata terdengar jelas.`;
@@ -272,7 +312,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     result.append(
       h("div.result-head", {}, wasChallenge && beatClock ? h("span.bolt-badge", {}, icon("bolt")) : stars(n), h("div", {}, h("p.result-title", {}, title), h("p.result-sub", {}, sub))),
       ...(freed ? [h("p.freed", {}, chapter.friend === "bunny" ? "Kamu membebaskan Kelinci!" : "Kamu membebaskan Rubah!")] : []),
-      h("div.practice-row", {}, h("span.practice-label", {}, weakIdx.length ? "Latih kata kuning:" : "Latihan bunyi:"), ...chips),
+      ...(chips.length ? [h("div.practice-row", {}, h("span.practice-label", {}, weakIdx.length ? "Latih kata kuning:" : "Latihan bunyi:"), ...chips)] : []),
       h(
         "div.result-actions",
         {},
@@ -302,7 +342,6 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       ...(notes.length ? [h("details.why", {}, h("summary", {}, "Lihat yang perlu diperbaiki"), h("ul.word-notes", {}, ...notes))] : []),
       techDetails(a, o),
     );
-    result.hidden = false;
     setAction();
   };
 
@@ -341,7 +380,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     // The result sheet may cover the stage; keep the framing used while reading.
     if (state === "result") return null;
     return { top: 72, bottom: window.innerHeight - parchment.offsetHeight - 22 };
-  }, [parchment]);
+  }, [parchment], true);
   if (app.replay) hint.textContent = "Mode replay: suara diambil dari file WAV, bukan mikrofon.";
 
   return () => {

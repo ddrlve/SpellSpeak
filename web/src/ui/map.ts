@@ -1,5 +1,6 @@
 import { app } from "../app";
-import { CHAPTERS, SOUNDS, type Chapter } from "../game/content";
+import { CHAPTERS, type Chapter } from "../game/content";
+import { KIND_LABEL } from "../game/spells";
 import { progress } from "../game/progress";
 import { sfx } from "../game/sfx";
 import { clear, h, icon } from "./dom";
@@ -32,11 +33,10 @@ export function mapScreen(root: HTMLElement): void {
 
   const renderDetail = (ch: Chapter) => {
     clear(detail);
-    const sound = SOUNDS[ch.sound];
     detail.append(
       h("p.chapter-place", {}, ch.place),
       h("h2.chapter-title", {}, ch.title),
-      h("p.chapter-sound", {}, "Bunyi latihan: ", h("b.sound-chip", {}, sound.label || "konsonan akhir"), " ", sound.hint),
+      h("p.chapter-sound", {}, ch.blurb, " Efek tiap mantra sama di semua level."),
       h(
         "ul.scroll-list",
         {},
@@ -53,8 +53,13 @@ export function mapScreen(root: HTMLElement): void {
                   app.show((r) => readingScreen(r, s.id));
                 },
               },
-              h("span.scroll-num", { "aria-hidden": "true" }, String(i + 1)),
-              h("span.scroll-text", {}, s.text),
+              h("span.scroll-num", { "aria-hidden": "true", dataset: { element: s.spell.element } }, String(i + 1)),
+              h(
+                "span.scroll-text",
+                {},
+                h("span.spell-name", {}, s.spell.name, h("span.spell-kind", { dataset: { kind: s.spell.kind } }, KIND_LABEL[s.spell.kind])),
+                h("span.spell-line", { lang: "en" }, s.text),
+              ),
               stars(progress.stars(s.id)),
             ),
           ),

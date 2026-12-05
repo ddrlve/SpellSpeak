@@ -96,7 +96,7 @@ export function openPractice(p: PracticeWord): void {
         feedback.className = "practice-feedback good";
         feedback.textContent = misses > 0 ? "Terdengar jelas! Latihanmu berhasil." : "Terdengar jelas!";
         sfx.win();
-        app.stage.castWord();
+        app.stage.sparkle();
         tip.hidden = true;
         moveOn.hidden = true;
       } else {
