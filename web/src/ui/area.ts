@@ -6,13 +6,14 @@ import { app } from "../app";
 
 const small = window.matchMedia("(max-width: 820px), (max-height: 540px), (max-aspect-ratio: 9/10)");
 
-export function followArea(band: () => { top: number; bottom: number } | null, watch: Element[]): () => void {
+/** With `always`, the band is used on every screen size, not only on phones. */
+export function followArea(band: () => { top: number; bottom: number } | null, watch: Element[], always = false): () => void {
   let frame = 0;
   const update = () => {
     cancelAnimationFrame(frame);
     // offsetTop based readers are not disturbed by entrance transforms.
     frame = requestAnimationFrame(() => {
-      if (!small.matches) return app.stage.setArea(null);
+      if (!always && !small.matches) return app.stage.setArea(null);
       const b = band();
       if (b) app.stage.setArea({ top: Math.round(b.top), bottom: Math.round(b.bottom) });
     });
