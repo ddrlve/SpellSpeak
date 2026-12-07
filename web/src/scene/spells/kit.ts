@@ -1,7 +1,7 @@
 /**
  * Building blocks for the spell effects, all made in code: lightning ribbons,
- * rocks, growing roots, ice shards, a whirlpool, a flame dome, wind swooshes
- * and a sun. Every object here is disposable with disposeTree().
+ * growing roots, ice shards, a whirlpool, a flame dome, wind swooshes and a
+ * sun. Every object here is disposable with disposeTree().
  */
 import * as THREE from "three";
 
@@ -107,36 +107,6 @@ export function bolt(from: THREE.Vector3, to: THREE.Vector3, color: THREE.Color,
   g.renderOrder = 8;
   g.children.forEach((c) => (c.renderOrder = 8));
   return g;
-}
-
-/** Low poly rock with flat shading; needs the scene lights. */
-export function rock(radius: number, color = "#8c7a66"): THREE.Mesh {
-  const geo = new THREE.DodecahedronGeometry(radius, 0);
-  const p = geo.attributes.position;
-  // Same corner, same push: neighbouring faces share their jittered vertices.
-  const jitter = new Map<string, number>();
-  for (let i = 0; i < p.count; i++) {
-    const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
-    if (!jitter.has(key)) jitter.set(key, rand(0.78, 1.15));
-    const k = jitter.get(key)!;
-    p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.85, p.getZ(i) * k);
-  }
-  geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.95, flatShading: true }));
-  m.renderOrder = 3;
-  return m;
-}
-
-/** A rectangular stone block for the wall. */
-export function block(w: number, h: number, d: number): THREE.Mesh {
-  const geo = new THREE.BoxGeometry(w, h, d, 2, 2, 1);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + rand(-0.03, 0.03), p.getY(i) + rand(-0.03, 0.03), p.getZ(i));
-  geo.computeVertexNormals();
-  const shade = rand(0.85, 1.05);
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color("#a89679").multiplyScalar(shade), roughness: 1, flatShading: true }));
-  m.renderOrder = 3;
-  return m;
 }
 
 /**
