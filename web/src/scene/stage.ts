@@ -49,6 +49,10 @@ const MINT = new THREE.Color("#b8ffe1");
 
 const ASSET = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
 
+/** Where the freed friends stand, from the wizard (world units, before scaling). */
+const COMPANION_X = { bunny: 1.5, fox: -1.5 } as const;
+const COMPANION_Z = { bunny: -0.7, fox: -0.9 } as const;
+
 export class Stage {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -70,6 +74,10 @@ export class Stage {
   private cat!: Actor;
   private ghoul: Actor | null = null;
   private friend: Actor | null = null;
+  /** Freed friends who stand by the wizard on the title and map screens. */
+  private companions = new Map<"bunny" | "fox", Actor>();
+  /** Where the wizard is heading in the current mode, for the companions. */
+  private catTargetX = 0;
 
   private mode: StageMode = "title";
   private readonly rig = { x: 0, y: 1.6, z: 11, lookY: 1.2, shakeX: 0, shakeY: 0 };
@@ -282,6 +290,7 @@ export class Stage {
     this.cat.update(t);
     this.ghoul?.update(t);
     this.friend?.update(t);
+    for (const c of this.companions.values()) c.update(t);
     if (this.level > 0.15 && Math.random() < this.level * 0.6) {
       const tip = this.wandTip();
       this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), this.caster.color, 0.1, 0.7, 0.2);
@@ -323,6 +332,7 @@ export class Stage {
     to(this.fog.color, m.fog);
     to(this.cat.material.uniforms.uTint.value, m.actor);
     if (this.ghoul) to(this.ghoul.material.uniforms.uTint.value, m.actor);
+    for (const c of this.companions.values()) to(c.material.uniforms.uTint.value, m.actor);
     this.shafts.forEach((s) => to(s.material.color, m.shaft));
     to((this.flies.material as THREE.ShaderMaterial).uniforms.uColor.value, m.fly);
     this.actorTint = m.actor;
@@ -360,6 +370,47 @@ export class Stage {
       if (a) gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut" });
     gsap.to(this.ring.scale, { x: 2.6 * scale, y: 2.6 * scale, duration: seconds });
     if (this.ghoul) gsap.to(this.ghoul.root.position, { x: this.ghoulHome.x, duration: seconds, ease: "power2.inOut" });
+    this.catTargetX = cfg.catX;
+    this.placeCompanions(cfg.catX, scale, seconds);
+  }
+
+  /** Friends side by side with the wizard, slightly behind; not in battle, where the ghoul needs the room. */
+  private placeCompanions(catX: number, scale: number, seconds: number): void {
+    const show = this.mode !== "battle";
+    for (const [kind, a] of this.companions) {
+      gsap.killTweensOf(a.root.position);
+      gsap.to(a.root.position, { x: catX + COMPANION_X[kind] * scale, duration: seconds, ease: "power2.inOut" });
+      gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut" });
+      gsap.to(a, { opacity: show ? 1 : 0, duration: show ? 0.6 : 0.3 });
+    }
+  }
+
+  /** The friends freed so far; new ones fade in with a little hop. */
+  setCompanions(kinds: ("bunny" | "fox")[]): void {
+    if (!this.cat) return;
+    for (const [kind, a] of this.companions)
+      if (!kinds.includes(kind)) {
+        this.companions.delete(kind);
+        this.removeActor(a);
+      }
+    for (const kind of kinds) {
+      if (this.companions.has(kind)) continue;
+      const a = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.55, sway: 0.03, breath: 0.03, phase: kind === "fox" ? 1.7 : 0.6 });
+      a.root.position.set(this.catTargetX + COMPANION_X[kind] * this.actorScale, 0, COMPANION_Z[kind]);
+      a.material.uniforms.uTint.value.set(this.actorTint);
+      a.root.scale.setScalar(this.actorScale);
+      a.opacity = this.mode === "battle" ? 0 : 1;
+      a.dissolve = 1;
+      this.companions.set(kind, a);
+      this.scene.add(a.root);
+      gsap.to(a, { dissolve: 0, duration: 0.9, ease: "power2.out" });
+      gsap
+        .timeline({ delay: 0.5 })
+        .to(a, { lift: 0.5, squash: -0.1, duration: 0.25, ease: "power2.out" })
+        .to(a, { lift: 0, squash: 0.12, duration: 0.22, ease: "power2.in" })
+        .to(a, { squash: 0, duration: 0.25, ease: "back.out(3)" });
+    }
+    this.placeCompanions(this.catTargetX, this.actorScale, 1.1);
   }
 
   /** Tell the stage which part of a small screen is not covered by UI (null: default framing). */

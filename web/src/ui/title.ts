@@ -22,6 +22,7 @@ function nextLevel(): number | null {
 export function titleScreen(root: HTMLElement): () => void {
   app.stage.setMode("title");
   app.stage.setMood("dusk");
+  app.stage.setCompanions(progress.freedFriends());
 
   const played = progress.attemptCount() > 0 || CHAPTERS.some((c) => c.scrolls.some((sc) => progress.stars(sc.id) > 0));
   const next = nextLevel();

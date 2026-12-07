@@ -1607,7 +1607,12 @@ dialog {
   display: grid;
   place-items: center;
   padding: 72px 16px 16px;
-  background: radial-gradient(60% 60% at 50% 48%, rgba(255, 236, 170, 0.28), rgba(8, 24, 18, 0.55) 70%);
+  overflow-y: auto;
+  background:
+    radial-gradient(55% 50% at 50% 38%, rgba(255, 220, 130, 0.22), transparent 70%),
+    rgba(8, 24, 18, 0.9);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   animation: fade-only 0.4s ease-out both;
 }
 .friend-reveal.leaving {
@@ -1697,12 +1702,95 @@ dialog {
   animation: rise 0.5s var(--ease-out) 0.65s both;
 }
 .fr-sub {
-  margin: 8px 0 18px;
+  margin: 8px 0 0;
   font-size: 16px;
-  text-shadow: var(--shadow-text);
+  line-height: 1.45;
+  color: var(--mist-muted);
   animation: rise 0.5s var(--ease-out) 0.8s both;
 }
-.fr-card .btn {
+.fr-sub .icon {
+  color: var(--lumen);
+  vertical-align: -0.12em;
+}
+.fr-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  margin: 14px 0 0;
+  padding: 0.4em 1.1em;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 211, 110, 0.16);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 211, 110, 0.6);
+  color: var(--lumen);
+  font-weight: 700;
+  animation: rise 0.5s var(--ease-out) 0.9s both;
+}
+.fr-card > .btn {
+  margin-top: 20px;
+}
+/* Ending: the wizard between both friends, with falling confetti. */
+.fr-ending {
+  width: clamp(280px, 62vmin, 520px);
+  aspect-ratio: 16 / 10;
+  overflow: visible;
+}
+.fr-trio {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+.fr-trio .fr-friend {
+  width: auto;
+  object-fit: contain;
+}
+.fr-trio .fr-cat {
+  height: 92%;
+  margin: 0 -4%;
+  z-index: 1;
+}
+.fr-trio .fr-side {
+  height: 62%;
+}
+.fr-trio .fr-side:first-child {
+  animation-delay: 0.35s, 1.3s;
+}
+.fr-trio .fr-side:last-child {
+  animation-delay: 0.55s, 1.6s;
+}
+.fr-confetti {
+  position: absolute;
+  top: -12%;
+  left: var(--x);
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--lumen);
+  animation: fr-fall 2.6s linear var(--d) infinite;
+}
+.fr-confetti.c1 { background: #f08aa0; }
+.fr-confetti.c2 { background: #8fd3b0; }
+.fr-confetti.c3 { background: #a48cf0; }
+.fr-confetti.c4 { background: #fff6cf; }
+.fr-confetti.c5 { background: #f2a65a; }
+@keyframes fr-fall {
+  from {
+    opacity: 0;
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  10% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 18px 260px;
+    rotate: 540deg;
+  }
+}
+.fr-card > .btn {
   min-width: 160px;
   animation: rise 0.5s var(--ease-out) 1s both;
 }
@@ -2716,6 +2804,9 @@ dialog h2 {
   }
   .chapter-card[data-state="unlocking"] .card-lock {
     animation: fade-out 0.4s ease-in both;
+  }
+  .fr-confetti {
+    display: none;
   }
   .fr-rays,
   .fr-aura,
