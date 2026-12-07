@@ -7,6 +7,12 @@ import { CHAPTERS } from "./content";
 
 const KEY = "spellspeak.v1";
 
+/**
+ * Game design rule: stars a level needs (out of 14 spells x 3 = 42) to open the
+ * next one. Index 0 opens level 2, and so on; the last level opens nothing.
+ */
+export const UNLOCK_STARS = [14, 21, 28];
+
 export interface Attempt {
   at: string;
   kind: "scroll" | "word";
@@ -47,6 +53,8 @@ interface Saved {
   bolts: string[];
   /** Per chapter id; present once the level was played to the end. */
   runs: Record<string, RunRecord>;
+  /** Chapter ids the player has opened on the map (tap to unlock). */
+  opened: string[];
 }
 
 /** Game design rule, not a measurement: stars from the share of words read clearly. */
@@ -69,10 +77,22 @@ function load(): Saved {
       muted: raw?.muted ?? false,
       bolts: raw?.bolts ?? [],
       runs: raw?.runs ?? {},
+      // Saves from before tap-to-unlock: levels open under the old rule stay open.
+      opened: raw?.opened ?? (raw ? oldOpened(raw.stars ?? {}) : []),
     };
   } catch {
-    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {} };
+    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {}, opened: [] };
   }
+}
+
+/** Old rule: a level was open when every spell of the level before had a star. */
+function oldOpened(stars: Record<string, number>): string[] {
+  const ids: string[] = [];
+  for (let i = 1; i < CHAPTERS.length; i++) {
+    if (!CHAPTERS[i - 1].scrolls.every((s) => (stars[s.id] ?? 0) > 0)) break;
+    ids.push(CHAPTERS[i].id);
+  }
+  return ids;
 }
 
 const state = load();
@@ -87,13 +107,33 @@ export const progress = {
     return { got: ch.scrolls.reduce((a, s) => a + (state.stars[s.id] ?? 0), 0), max: ch.scrolls.length * 3 };
   },
 
-  /** Every spell of the level has at least one star. */
-  chapterComplete(chapterIndex: number): boolean {
-    return CHAPTERS[chapterIndex].scrolls.every((s) => (state.stars[s.id] ?? 0) > 0);
+  /** Stars this level needs to count as cleared (to open the next one); the last level: as many as the one before. */
+  starsNeeded: (chapterIndex: number) => UNLOCK_STARS[Math.min(chapterIndex, UNLOCK_STARS.length - 1)],
+
+  /** Played to the end once and has enough stars to open the next level (frees its friend). */
+  chapterCleared(chapterIndex: number): boolean {
+    const id = CHAPTERS[chapterIndex].id;
+    return id in state.runs && progress.chapterStars(id).got >= progress.starsNeeded(chapterIndex);
   },
 
+  /** The level before has enough stars: the level can be opened on the map. */
+  canOpen(chapterIndex: number): boolean {
+    return chapterIndex === 0 || progress.chapterCleared(chapterIndex - 1);
+  },
+
+  /** Can be opened but the player has not tapped it open yet. */
+  readyToOpen: (chapterIndex: number) => chapterIndex > 0 && progress.canOpen(chapterIndex) && !state.opened.includes(CHAPTERS[chapterIndex].id),
+
   isUnlocked(chapterIndex: number): boolean {
-    return chapterIndex === 0 || progress.chapterComplete(chapterIndex - 1);
+    return chapterIndex === 0 || (progress.canOpen(chapterIndex) && state.opened.includes(CHAPTERS[chapterIndex].id));
+  },
+
+  /** The player tapped the level open on the map. */
+  open(chapterIndex: number): void {
+    const id = CHAPTERS[chapterIndex].id;
+    if (!progress.canOpen(chapterIndex) || state.opened.includes(id)) return;
+    state.opened.push(id);
+    save();
   },
 
   /** The level was played to the end at least once. */
@@ -101,10 +141,10 @@ export const progress = {
   bestRun: (chapterId: string): RunRecord | null => state.runs[chapterId] ?? null,
 
   /**
-   * A spell can be picked on its own (to perfect it) once its level was played
-   * to the end and the spell has at least one star.
+   * A spell can be picked on its own once its level was played to the end,
+   * also at zero stars: fix the weak spells without replaying the whole run.
    */
-  canPractice: (chapterId: string, scrollId: string) => chapterId in state.runs && (state.stars[scrollId] ?? 0) > 0,
+  canPractice: (chapterId: string, _scrollId?: string) => chapterId in state.runs,
 
   /** A run reached its last spell: keep the best stars per spell and the best run. */
   finishRun(chapterId: string, spellStars: [scrollId: string, stars: number][], run: { stars: number; banished: number }): void {

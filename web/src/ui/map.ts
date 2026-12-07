@@ -76,7 +76,7 @@ export function mapScreen(root: HTMLElement): void {
           "p.list-note",
           {},
           done
-            ? "Pilih mantra berbintang untuk dilatih sendiri. Mantra tanpa bintang terbuka setelah dapat bintang di level."
+            ? "Pilih mantra untuk dilatih sendiri. Bintang dari latihan ikut dihitung untuk membuka level berikutnya."
             : "Terbuka setelah kamu menyelesaikan level ini sekali.",
         ),
       ),
@@ -93,7 +93,7 @@ export function mapScreen(root: HTMLElement): void {
               {
                 type: "button",
                 disabled: !open,
-                title: open ? undefined : done ? "Dapatkan 1 bintang untuk mantra ini di level" : "Selesaikan level ini sekali dulu",
+                title: open ? undefined : "Selesaikan level ini sekali dulu",
                 onclick: () => {
                   sfx.tap();
                   app.show((r) => readingScreen(r, s.id));
@@ -114,34 +114,70 @@ export function mapScreen(root: HTMLElement): void {
     );
   };
 
-  CHAPTERS.forEach((ch, i) => {
+  const select = (i: number) => {
+    selected = i;
+    app.stage.setMood(CHAPTERS[i].id);
+    trail.querySelectorAll(".chapter-card").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+    renderDetail(CHAPTERS[i]);
+  };
+
+  // The player opens a level that has enough stars with a tap: the lock breaks, then the level is selected.
+  const unlock = (i: number, btn: HTMLButtonElement) => {
+    if (btn.dataset.state !== "ready") return;
+    btn.dataset.state = "unlocking";
+    sfx.win();
+    app.stage.cheer();
+    progress.open(i);
+    window.setTimeout(() => {
+      const fresh = card(i);
+      fresh.classList.add("just-opened");
+      btn.replaceWith(fresh);
+      select(i);
+    }, 1100);
+  };
+
+  const card = (i: number): HTMLButtonElement => {
+    const ch = CHAPTERS[i];
     const open = progress.isUnlocked(i);
+    const ready = progress.readyToOpen(i);
     const { got, max } = progress.chapterStars(ch.id);
     const art = h(
       "span.card-art",
       { dataset: { mood: ch.id }, "aria-hidden": "true" },
       h("img", { src: `${import.meta.env.BASE_URL}assets/ghoul_${ch.ghouls[0]}.png`, alt: "", loading: "lazy" }),
+      open ? null : h("span.card-lock", {}, icon("lock")),
     );
-    const btn = h(
+    let meta: HTMLElement;
+    if (open) meta = h("span", {}, icon("star"), ` ${got} dari ${max}`);
+    else if (ready) meta = h("span.ready-text", {}, "Siap dibuka! Ketuk");
+    else {
+      const prev = CHAPTERS[i - 1];
+      const need = progress.starsNeeded(i - 1);
+      const have = progress.chapterStars(prev.id).got;
+      meta = h("span", {}, icon("lock"), ` ${Math.min(have, need)}/${need} bintang di Level ${prev.level}`);
+    }
+    const btn: HTMLButtonElement = h(
       "button.chapter-card",
       {
         type: "button",
-        disabled: !open,
+        disabled: !open && !ready,
+        dataset: { state: open ? "open" : ready ? "ready" : "locked" },
         "aria-pressed": String(i === selected),
+        "aria-label": ready ? `${ch.title}: siap dibuka, ketuk untuk membuka` : undefined,
         onclick: () => {
-          selected = i;
           sfx.tap();
-          app.stage.setMood(ch.id);
-          trail.querySelectorAll(".chapter-card").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
-          renderDetail(ch);
+          if (btn.dataset.state === "ready") return unlock(i, btn);
+          if (btn.dataset.state === "open") select(i);
         },
       },
       art,
       h("span.card-name", {}, ch.title),
-      h("span.card-meta", {}, open ? h("span", {}, icon("star"), ` ${got} dari ${max}`) : h("span", {}, icon("lock"), " Selesaikan level sebelumnya")),
+      h("span.card-meta", {}, meta),
     );
-    trail.append(h("li", {}, btn));
-  });
+    return btn;
+  };
+
+  CHAPTERS.forEach((_, i) => trail.append(h("li", {}, card(i))));
   renderDetail(CHAPTERS[selected]);
 
   root.append(

@@ -14,6 +14,7 @@ import { sfx } from "../game/sfx";
 import { KIND_LABEL, SHARDS } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment } from "../reading/align";
 import { followArea } from "./area";
+import { friendReveal } from "./friend";
 import { clear, fill, h, icon } from "./dom";
 import { mapScreen, selectChapter, stars } from "./map";
 import { openPractice } from "./practice";
@@ -27,12 +28,6 @@ const STUCK_MS = 4000;
 const POP_MS = 1500;
 /** The new sentence shows this long before the mic opens, so the eyes can find the first word. */
 const LOOK_MS = 450;
-
-const FRIEND_NAMES = { bunny: "Kelinci", fox: "Rubah" } as const;
-const FRIEND_LINES = {
-  bunny: "Suaramu yang jelas mematahkan sihir es. Kelinci ikut berpetualang bersamamu.",
-  fox: "Mantramu cukup kuat untuk membebaskan Rubah. Kini kalian bertiga!",
-} as const;
 
 const RUN_TITLES = [
   "Level selesai. Ulangi pelan-pelan, satu kata satu kata.",
@@ -466,19 +461,19 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     if (alive) await finish();
   };
 
+  let removeReveal: (() => void) | null = null;
   const finish = async () => {
     const sum = summarize(results);
     const hasNext = chapterIndex + 1 < CHAPTERS.length;
     const firstClear = !progress.runDone(chapter.id);
-    const wasComplete = progress.chapterComplete(chapterIndex);
-    const nextWasOpen = hasNext && progress.isUnlocked(chapterIndex + 1);
+    const wasCleared = progress.chapterCleared(chapterIndex);
     progress.finishRun(
       chapter.id,
       results.map((r) => [r.scroll.id, r.stars]),
       { stars: sum.stars, banished: sum.banished },
     );
-    const freed = !wasComplete && progress.chapterComplete(chapterIndex) ? chapter.friend : "none";
-    const news = { firstClear, nextOpened: hasNext && !nextWasOpen && progress.isUnlocked(chapterIndex + 1) };
+    const freed = !wasCleared && progress.chapterCleared(chapterIndex) ? chapter.friend : "none";
+    const news = { firstClear, hasNext };
     // The run is over: no pause, no HUD over the ghoul.
     state = "summary";
     cancelAnimationFrame(raf);
@@ -491,7 +486,10 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       parchment.hidden = true;
       sfx.win();
       app.stage.celebrate();
-      await friendReveal(freed);
+      const reveal = friendReveal(root.querySelector("section.run") ?? root, freed);
+      removeReveal = reveal.remove;
+      await reveal.done;
+      removeReveal = null;
       if (!alive) return;
       parchment.hidden = false;
     } else if (sum.stars >= 2) {
@@ -501,48 +499,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     showSummary(sum, news);
   };
 
-  // ------------------------------------------------------------ friend saved
-
-  let revealEl: HTMLElement | null = null;
-  const friendReveal = (kind: "bunny" | "fox") =>
-    new Promise<void>((done) => {
-      const name = FRIEND_NAMES[kind];
-      const go = h("button.btn.btn-primary", { type: "button" }, "Lanjut");
-      const el = h(
-        "div.friend-reveal",
-        { role: "dialog", "aria-modal": "true", "aria-label": `${name} diselamatkan` },
-        h(
-          "div.fr-card",
-          {},
-          h(
-            "div.fr-hero",
-            {},
-            h("span.fr-rays", { "aria-hidden": "true" }),
-            h("span.fr-aura", { "aria-hidden": "true" }),
-            h("img.fr-friend", { src: `${import.meta.env.BASE_URL}assets/friend_${kind}.png`, alt: name }),
-            ...Array.from({ length: 6 }, (_, i) => h(`span.fr-spark.s${i}`, { "aria-hidden": "true" })),
-          ),
-          h("p.fr-kicker", {}, "Teman diselamatkan!"),
-          h("p.fr-title", {}, `${name} bebas dari sihir hantu!`),
-          h("p.fr-sub", {}, FRIEND_LINES[kind]),
-          go,
-        ),
-      );
-      go.addEventListener("click", () => {
-        sfx.tap();
-        revealEl = null;
-        el.classList.add("leaving");
-        window.setTimeout(() => el.remove(), 250);
-        done();
-      });
-      revealEl = el;
-      root.querySelector("section.run")?.append(el);
-      go.focus({ preventScroll: true });
-    });
-
   // ------------------------------------------------------------ summary
 
-  const showSummary = (sum: RunSummary, news: { firstClear: boolean; nextOpened: boolean }) => {
+  const showSummary = (sum: RunSummary, news: { firstClear: boolean; hasNext: boolean }) => {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
@@ -565,9 +524,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         h("li", {}, h("b", {}, String(sum.banished)), h("span", {}, "hantu dikalahkan")),
         h("li", {}, h("b", {}, `${sum.blocked}/${sum.shards}`), h("span", {}, "es ditahan")),
       ),
-      news.firstClear ? h("p.unlock", {}, icon("star"), "Latihan per mantra terbuka! Sempurnakan mantra yang sudah berbintang.") : null,
-      news.nextOpened && next ? h("p.unlock", {}, icon("play"), `Level ${next.level} terbuka: ${next.title}`) : null,
-      h("p.run-list-note", {}, "Mantra di level ini. Ketuk mantra berbintang untuk menyempurnakannya."),
+      news.firstClear ? h("p.unlock", {}, icon("star"), "Latihan per mantra terbuka! Mantra tanpa bintang juga bisa dilatih sendiri.") : null,
+      next ? starGate(chapterIndex) : null,
+      h("p.run-list-note", {}, "Mantra di level ini. Ketuk mantra untuk melatihnya sendiri."),
       h(
         "ol.run-spells",
         {},
@@ -576,7 +535,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
           const body = [
             h("span.rs-name", {}, r.scroll.spell.name),
             h("span.rs-words", {}, `${r.correct}/${r.total}`),
-            open ? stars(r.stars) : h("span.rs-lock", { title: "Butuh 1 bintang dari level" }, icon("lock")),
+            open ? stars(r.stars) : h("span.rs-lock", { title: "Selesaikan level ini sekali dulu" }, icon("lock")),
           ];
           return h(
             "li",
@@ -605,7 +564,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         h("button.btn.btn-quiet", { type: "button", onclick: toMap }, "Sempurnakan mantra"),
         next && progress.isUnlocked(chapterIndex + 1)
           ? h("button.btn.btn-primary", { type: "button", onclick: () => app.show((r) => runScreen(r, chapterIndex + 1)) }, "Level berikutnya")
-          : h("button.btn.btn-primary", { type: "button", onclick: toMap }, "Kembali ke peta"),
+          : next && progress.readyToOpen(chapterIndex + 1)
+            ? h("button.btn.btn-primary", { type: "button", onclick: toMap }, icon("lock"), `Buka Level ${next.level}`)
+            : h("button.btn.btn-primary", { type: "button", onclick: toMap }, "Kembali ke peta"),
       ),
       sum.weak.length ? whyDetails(sum.weak) : null,
       techDetails(sum, results),
@@ -688,12 +649,30 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     app.stage.dismissGhoul();
     app.stage.setListening(false);
     app.stage.clearFriend();
-    revealEl?.remove();
+    removeReveal?.();
     window.removeEventListener("keydown", onKey);
     document.removeEventListener("visibilitychange", onVisibility);
     offModel();
     offArea();
   };
+}
+
+/** Stars of this level against what the next level needs: ready to open, or how many to go. */
+function starGate(chapterIndex: number): HTMLElement {
+  const chapter = CHAPTERS[chapterIndex];
+  const next = CHAPTERS[chapterIndex + 1];
+  const { got } = progress.chapterStars(chapter.id);
+  const need = progress.starsNeeded(chapterIndex);
+  if (progress.isUnlocked(chapterIndex + 1)) return h("p.unlock", {}, icon("play"), `Level ${next.level} sudah terbuka: ${next.title}`);
+  if (progress.readyToOpen(chapterIndex + 1))
+    return h("p.unlock.ready", {}, icon("lock"), `${got}/${need} bintang! Level ${next.level} siap dibuka di peta.`);
+  return h(
+    "div.star-gate",
+    {},
+    h("p.sg-text", {}, icon("star"), ` ${got}/${need} bintang. Butuh ${need - got} lagi untuk membuka Level ${next.level}.`),
+    h("span.sg-bar", { role: "meter", "aria-valuemin": "0", "aria-valuemax": String(need), "aria-valuenow": String(got), "aria-label": "Bintang level ini" }, h("i", { style: `width:${Math.round((100 * got) / need)}%` })),
+    h("p.sg-hint", {}, "Latih mantra yang bintangnya sedikit, bintangnya ikut dihitung. Ga perlu ulang dari awal."),
+  );
 }
 
 function whyDetails(weak: WeakWord[]): HTMLElement {
