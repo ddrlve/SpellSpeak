@@ -37,6 +37,11 @@ export interface Spell {
 
 export const LEVELS = 4;
 
+/** Below this share of clear words a spell fizzles: no damage, no shield. Design rule. */
+export const FIZZLE = 0.25;
+/** Ice shards the ghoul throws at a defense spell. Design rule. */
+export const SHARDS = 5;
+
 export const SPELLS: Spell[] = [
   {
     id: "fire_burn",

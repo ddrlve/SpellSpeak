@@ -36,7 +36,7 @@ const HEADLINES = {
 };
 
 /** Game design rules, not measurements. */
-const TURN_SECONDS = (words: number) => 6 + words * 1.4;
+export const TURN_SECONDS = (words: number) => 6 + words * 1.4;
 const CHALLENGE_SECONDS = (words: number) => 2.5 + words * 0.55;
 const STUCK_MS = 4000;
 
@@ -292,7 +292,8 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     );
     const notes = weakIdx.slice(0, 3).map((i) => h("li", {}, explain(a.words[i], practiceFor(i))));
 
-    const next = chapter.scrolls[index + 1];
+    // Practice mode: the next spell that is open for perfecting.
+    const next = chapter.scrolls.slice(index + 1).find((s) => progress.canPractice(chapter.id, s.id));
     const chapterIndex = CHAPTERS.indexOf(chapter);
     const freed = !wasChallenge && !wasDone && nowDone && chapter.friend !== "none";
     const title = wasChallenge
@@ -397,7 +398,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
 }
 
 /** One plain sentence about a word that was not clear, for the result list. */
-function explain(w: WordResult, p: PracticeWord): HTMLElement {
+export function explain(w: WordResult, p: PracticeWord): HTMLElement {
   const sound = p.sound ? SOUNDS[p.sound] : null;
   const name = h("b", { lang: "en" }, p.display ?? w.word);
   if (w.status === "missed") return h("span", {}, name, h("small", {}, "belum terdengar"));
@@ -412,7 +413,7 @@ function explain(w: WordResult, p: PracticeWord): HTMLElement {
   );
 }
 
-function muteButton(): HTMLButtonElement {
+export function muteButton(): HTMLButtonElement {
   const b = h("button.btn.btn-ghost", { type: "button" });
   const paint = () => {
     clear(b);

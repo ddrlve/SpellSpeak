@@ -5,17 +5,16 @@ import { sfx } from "../game/sfx";
 import { followArea } from "./area";
 import { h, icon } from "./dom";
 import { mapScreen } from "./map";
-import { readingScreen } from "./reading";
+import { runScreen } from "./run";
 import { openSettings } from "./settings";
 
 const MB = (n: number) => (n / 1048576).toFixed(0);
 
-/** The first scroll without a star in an open chapter, or null when all are done. */
-function nextScroll(): { chapterTitle: string; id: string; number: number } | null {
+/** The first open level not played to the end, or with a spell still at zero stars; null when all are done. */
+function nextLevel(): number | null {
   for (let c = 0; c < CHAPTERS.length; c++) {
     if (!progress.isUnlocked(c)) break;
-    const i = CHAPTERS[c].scrolls.findIndex((s) => progress.stars(s.id) === 0);
-    if (i >= 0) return { chapterTitle: CHAPTERS[c].title, id: CHAPTERS[c].scrolls[i].id, number: i + 1 };
+    if (!progress.runDone(CHAPTERS[c].id) || !progress.chapterComplete(c)) return c;
   }
   return null;
 }
@@ -25,7 +24,7 @@ export function titleScreen(root: HTMLElement): () => void {
   app.stage.setMood("dusk");
 
   const played = progress.attemptCount() > 0 || CHAPTERS.some((c) => c.scrolls.some((sc) => progress.stars(sc.id) > 0));
-  const next = nextScroll();
+  const next = nextLevel();
   const streak = progress.streak();
 
   const bar = h("div.load-bar", {}, h("div.load-fill"));
@@ -41,7 +40,7 @@ export function titleScreen(root: HTMLElement): () => void {
     try {
       await app.source.open();
       app.stage.cheer();
-      if (target === "next" && next) app.show((r) => readingScreen(r, next.id));
+      if (target === "next" && next !== null) app.show((r) => runScreen(r, next));
       else app.show(mapScreen);
     } catch (e) {
       const kind = (e as { kind?: string }).kind;
@@ -57,10 +56,11 @@ export function titleScreen(root: HTMLElement): () => void {
   };
 
   const primary = h("button.btn.btn-primary.btn-big", { type: "button" });
-  primary.append(played && next ? "Lanjutkan" : played ? "Pilih mantra" : "Mulai bertualang");
-  primary.addEventListener("click", () => go(played && next ? "next" : played ? "map" : "next", primary));
+  const resumable = played && next !== null;
+  primary.append(resumable ? "Lanjutkan" : played ? "Pilih level" : "Mulai bertualang");
+  primary.addEventListener("click", () => go(resumable ? "next" : played ? "map" : "next", primary));
   primary.addEventListener("pointerenter", () => app.stage.cheer());
-  const secondary = played && next ? h("button.btn.btn-quiet", { type: "button" }, "Pilih bab") : null;
+  const secondary = resumable ? h("button.btn.btn-quiet", { type: "button" }, "Pilih level") : null;
   secondary?.addEventListener("click", () => go("map", secondary));
 
   const heroSpace = h("div.hero-space", { "aria-hidden": "true" });
@@ -89,7 +89,7 @@ export function titleScreen(root: HTMLElement): () => void {
         {},
         primary,
         secondary,
-        played && next ? h("p.continue-note", {}, `${next.chapterTitle}, mantra ${next.number}`) : null,
+        resumable ? h("p.continue-note", {}, `${CHAPTERS[next].title}, level ${CHAPTERS[next].level}`) : null,
         err,
       ),
       played
@@ -97,9 +97,9 @@ export function titleScreen(root: HTMLElement): () => void {
         : h(
             "ol.how",
             { "aria-label": "Cara main" },
-            h("li", {}, icon("mic"), h("span", {}, "Tekan ", h("b", {}, "Mulai baca"))),
-            h("li", {}, icon("speaker"), h("span", {}, "Baca mantra dengan suara jelas")),
+            h("li", {}, icon("mic"), h("span", {}, "Baca tiap mantra yang muncul, tanpa tombol")),
             h("li", {}, icon("star"), h("span", {}, "Kata yang jelas menyala jadi sihir")),
+            h("li", {}, icon("bolt"), h("span", {}, "Kalahkan hantu sampai level selesai")),
           ),
       h(
         "div.title-foot",

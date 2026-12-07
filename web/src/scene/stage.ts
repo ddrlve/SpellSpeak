@@ -455,6 +455,22 @@ export class Stage {
     return this.ghoul !== null;
   }
 
+  private readonly anchor = new THREE.Vector3();
+
+  /**
+   * Screen point (CSS px) just above the ghoul's head, for UI that floats over
+   * it, or null while there is no ghoul or it is mostly dissolved. Taken from
+   * the root, not the body, so shakes and hops do not make the UI jitter.
+   */
+  ghoulAnchor(): { x: number; y: number } | null {
+    const g = this.ghoul;
+    if (!g || g.dissolve > 0.6) return null;
+    const p = this.anchor.copy(g.root.position);
+    p.y += g.height * g.root.scale.y * 0.92;
+    p.project(this.camera);
+    return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
+  }
+
   /** Attack pose with a lunge; relaxes by itself after a moment. */
   private strike(): void {
     const cat = this.cat;
@@ -541,6 +557,27 @@ export class Stage {
     souls.kill();
     this.removeActor(g);
     this.ghoul = null;
+  }
+
+  /** End of a run with the ghoul still standing: it hops back into the forest and fades. */
+  async ghoulFlee(): Promise<void> {
+    const g = this.ghoul;
+    if (!g) return;
+    this.ghoulStop();
+    this.ghoul = null;
+    gsap.killTweensOf(g);
+    const from = g.root.position.clone();
+    const hops = this.reduced ? 1 : 3;
+    const tl = gsap.timeline();
+    for (let i = 1; i <= hops; i++) {
+      const at = (i - 1) * 0.36;
+      tl.to(g.root.position, { x: from.x + 0.9 * i, z: from.z - 2.4 * i, duration: 0.36, ease: "power1.inOut" }, at)
+        .to(g, { lift: 0.4, squash: -0.1, duration: 0.18, ease: "power2.out" }, at)
+        .to(g, { lift: 0, squash: 0.1, duration: 0.18, ease: "power2.in" }, at + 0.18);
+    }
+    tl.to(g, { dissolve: 1.05, duration: 0.6, ease: "power1.in" }, hops * 0.36 - 0.3);
+    await tl;
+    this.removeActor(g);
   }
 
   private advance: gsap.core.Tween | null = null;
