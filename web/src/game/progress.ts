@@ -27,6 +27,15 @@ export interface Attempt {
   threads: number;
   /** True for a Tantangan Kilat attempt (time limited). */
   challenge?: boolean;
+  /** True for a reading inside a level run (no button between spells). */
+  run?: boolean;
+}
+
+/** Best results of the full runs of one level. */
+export interface RunRecord {
+  stars: number;
+  banished: number;
+  plays: number;
 }
 
 interface Saved {
@@ -36,6 +45,8 @@ interface Saved {
   attempts: Attempt[];
   muted: boolean;
   bolts: string[];
+  /** Per chapter id; present once the level was played to the end. */
+  runs: Record<string, RunRecord>;
 }
 
 /** Game design rule, not a measurement: stars from the share of words read clearly. */
@@ -57,9 +68,10 @@ function load(): Saved {
       attempts: raw?.attempts ?? [],
       muted: raw?.muted ?? false,
       bolts: raw?.bolts ?? [],
+      runs: raw?.runs ?? {},
     };
   } catch {
-    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [] };
+    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {} };
   }
 }
 
@@ -75,9 +87,35 @@ export const progress = {
     return { got: ch.scrolls.reduce((a, s) => a + (state.stars[s.id] ?? 0), 0), max: ch.scrolls.length * 3 };
   },
 
+  /** Every spell of the level has at least one star. */
+  chapterComplete(chapterIndex: number): boolean {
+    return CHAPTERS[chapterIndex].scrolls.every((s) => (state.stars[s.id] ?? 0) > 0);
+  },
+
   isUnlocked(chapterIndex: number): boolean {
-    if (chapterIndex === 0) return true;
-    return CHAPTERS[chapterIndex - 1].scrolls.every((s) => (state.stars[s.id] ?? 0) > 0);
+    return chapterIndex === 0 || progress.chapterComplete(chapterIndex - 1);
+  },
+
+  /** The level was played to the end at least once. */
+  runDone: (chapterId: string) => chapterId in state.runs,
+  bestRun: (chapterId: string): RunRecord | null => state.runs[chapterId] ?? null,
+
+  /**
+   * A spell can be picked on its own (to perfect it) once its level was played
+   * to the end and the spell has at least one star.
+   */
+  canPractice: (chapterId: string, scrollId: string) => chapterId in state.runs && (state.stars[scrollId] ?? 0) > 0,
+
+  /** A run reached its last spell: keep the best stars per spell and the best run. */
+  finishRun(chapterId: string, spellStars: [scrollId: string, stars: number][], run: { stars: number; banished: number }): void {
+    for (const [id, n] of spellStars) state.stars[id] = Math.max(state.stars[id] ?? 0, n);
+    const best = state.runs[chapterId];
+    state.runs[chapterId] = {
+      stars: Math.max(best?.stars ?? 0, run.stars),
+      banished: Math.max(best?.banished ?? 0, run.banished),
+      plays: (best?.plays ?? 0) + 1,
+    };
+    save();
   },
 
   /** Days in a row with at least one reading, ending today or yesterday. */

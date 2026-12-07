@@ -9,15 +9,11 @@
  */
 import gsap from "gsap";
 import * as THREE from "three";
-import type { Spell } from "../../game/spells";
+import { FIZZLE, SHARDS, type Spell } from "../../game/spells";
 import { ATTACKS } from "./attack";
 import { DEFENSES, type Shield } from "./defense";
 import { ELEMENT_COLOR, glowSprite, ICE, iceShard, rand, WHITE } from "./kit";
 import { Scope, type FxHost } from "./scope";
-
-/** Below this power the spell fizzles: a puff, no effect on the ghoul. Design rule. */
-const FIZZLE = 0.25;
-const SHARDS = 5;
 
 export class Caster {
   private readonly fx: Scope;

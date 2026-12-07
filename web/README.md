@@ -27,7 +27,7 @@ The model files are the same ONNX files the Python backend uses (`backend/jalur_
 | `npm run check:asr` | Browser ASR code in Node vs the Python transcripts. Exit code 1 on any difference |
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run preview` | Serve the production build. Models come from Hugging Face, as on Vercel |
-| `node tools/e2e.mjs <url> <wav> <outDir> [msedge\|chrome]` | Plays the first scroll in a real browser with Chromium's fake mic fed from a WAV, saves screenshots, prints console errors |
+| `node tools/e2e.mjs <url> <wav> <outDir> [msedge\|chrome] [full]` | Starts the level 1 run in a real browser with Chromium's fake mic fed from a WAV: result over the ghoul, next spell without a button, pause, locked spell list. `full` plays the whole run to the summary. Saves screenshots, prints console errors |
 
 Without a mic, open the game with `?replay=/path/to/file.wav` to play a WAV in real time instead of the mic.
 
@@ -48,9 +48,10 @@ Every number is measured during that attempt on that device and can be exported 
 | WER | (S + D + I) / N between the scroll text and the final transcript, Levenshtein alignment over words (`src/reading/align.ts`) |
 | Jeda teks (median, p95) | For each transcript change: time from the newest audio block reaching the main thread to the updated text arriving back from the worker. Does not include the model's chunk look ahead |
 | RTF | Worker compute time divided by audio length for the turn |
-| Stars | Game rule, not a metric: share of words heard clearly (`starsFor` in `src/game/progress.ts`) |
+| Stars | Game rule, not a metric: share of words heard clearly (`starsFor` in `src/game/progress.ts`), per spell and over all words of a level run |
+| Ghoul HP, shards blocked | Game rules, not metrics (`src/game/run.ts`) |
 
-The exported JSON holds the transcript and these numbers per attempt. It never holds audio.
+The exported JSON holds the transcript and these numbers per attempt. It never holds audio. Attempts read inside a level run carry `"run": true`; the reader does not press a button between spells there, so analyse them apart from single spell attempts when the difference matters.
 
 ## Folder map
 
@@ -59,9 +60,9 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 | `src/asr/` | fbank, zipformer greedy decoder, worker, model download and cache |
 | `src/audio/` | Mic capture, AudioWorklet, resampler, WAV replay |
 | `src/reading/` | Live and final word alignment, WER |
-| `src/game/` | Spell book (`spells.ts`, 14 spells x 4 levels), content (levels, respellings, hints), listening turn logic, progress and export, sounds, local example voice |
+| `src/game/` | Spell book (`spells.ts`, 14 spells x 4 levels), content (levels, respellings, hints), level run rules (`run.ts`: order, HP, damage, summary), listening turn logic, progress and export, sounds, local example voice |
 | `src/scene/` | three.js stage, vector forest drawn as SVG (`forest.ts`), animated sprite actors with blink, tail and head motion (`actor.ts`, `poses.ts`), particles and light effects, spell effects per spell (`spells/`: charge, attack, defense, building blocks) |
-| `src/ui/` | Screens: title, map, reading, word practice, settings |
+| `src/ui/` | Screens: title, map, level run (`run.ts`), single spell reading, word practice, settings |
 | `tests/` | Vitest unit tests |
 | `tools/` | ASR parity check, browser smoke test, spell effect screenshots (`spells.mjs`, dev server only), reference fixtures |
 | `public/assets/` | Sprites copied from `godot/assets` |
@@ -69,11 +70,19 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 
 ## Game modes
 
-- **Mantra** (scroll reading): read a spell aloud, words light up while heard, 1 to 3 stars. 4 chapters are the 4 levels of the spell book: the same 14 spells, each with the same effect at every level, but a longer incantation with rarer words (team design, CSV "SpellSpeak spells per level").
-  - Attack spells (10): every clear word grows a charge orb on the wand; when the reading ends the spell is released with power = clear words / all words. Below 25% it fizzles (design rule).
-  - Defense spells (4): the ghoul gathers 5 ice shards while you read and the shield grows with each clear word; at the end the shield stops round(power x 5) shards.
-  - The result sheet appears after the spell has played, and the characters always stand in the free band above the parchment.
-- **Tantangan Kilat**: offered after 2 stars. Time limit, the ghoul walks closer, clear words push it back. Attempts are exported with `"challenge": true`; analyse them separately, since reading fast changes the error rate.
+4 chapters are the 4 levels of the spell book: the same 14 spells, each with the same effect at every level, but a longer incantation with rarer words (team design, CSV "SpellSpeak spells per level"). Every reading works the same way: words light up while heard, and the spell is released with power = clear words / all words.
+
+- Attack spells (10): every clear word grows a charge orb on the wand. Below 25% power the spell fizzles (design rule).
+- Defense spells (4): the ghoul gathers 5 ice shards while you read and the shield grows with each clear word; at the end the shield stops round(power x 5) shards.
+
+Modes:
+
+- **Level run** (main mode, `src/ui/run.ts`, rules in `src/game/run.ts`): a level is played as one run of all 14 spells with no button in between. The mic opens by itself for each spell; after the spell plays, the result (stars, clear words, the unclear words) floats over the ghoul next to its HP bar, then the next spell comes. A defense spell comes every third turn, when the ghoul strikes back (`RUN_ORDER`).
+  - Ghoul HP is 100. An attack takes 50 x power (nothing when it fizzles), so two clear attacks banish a ghoul and the next one walks in. Defense spells do not change HP. A ghoul still standing after the last spell runs away.
+  - No speech for 10 s, an ASR error, the Jeda button (or Esc), or hiding the tab pauses the run; the same spell starts over after "Lanjut".
+  - Stars are saved only when the last spell has been read. The summary covers the whole run: stars from all words of the run, ghouls banished, shards blocked, stars per spell, words to practise, and the technical numbers (WER over all words, lag, RTF, how each turn ended, final transcript per spell).
+- **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): a spell opens on the map once its level was played to the end and the spell has at least one star. Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.
+- **Tantangan Kilat**: offered after 2 stars in single spell mode. Time limit, the ghoul walks closer, clear words push it back. Attempts are exported with `"challenge": true`; analyse them separately, since reading fast changes the error rate.
 - **Latih kata**: single word with respelling, mouth hint, local example voice. Help grows after each miss.
 
 ## Not done yet

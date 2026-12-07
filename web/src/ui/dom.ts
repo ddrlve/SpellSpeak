@@ -24,8 +24,13 @@ export function clear(el: Element): void {
   while (el.firstChild) el.firstChild.remove();
 }
 
+/** Like el.append(), but skips null, undefined and false the way h() does. */
+export function fill(el: Element, ...children: Child[]): void {
+  for (const c of children) if (c !== null && c !== undefined && c !== false) el.append(c);
+}
+
 /** Small inline icons, drawn with currentColor. */
-export function icon(name: "back" | "mic" | "speaker" | "mute" | "gear" | "flame" | "star" | "lock" | "play" | "download" | "bolt"): SVGSVGElement {
+export function icon(name: "back" | "mic" | "speaker" | "mute" | "gear" | "flame" | "star" | "lock" | "play" | "download" | "bolt" | "pause" | "shield"): SVGSVGElement {
   const paths: Record<string, string> = {
     back: "M15 5 8 12l7 7",
     mic: "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Zm-6 8a6 6 0 0 0 12 0M12 18v3",
@@ -38,6 +43,8 @@ export function icon(name: "back" | "mic" | "speaker" | "mute" | "gear" | "flame
     play: "M8 5v14l11-7L8 5Z",
     download: "M12 4v11m0 0-4-4m4 4 4-4M5 19h14",
     bolt: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z",
+    pause: "M9 5v14M15 5v14",
+    shield: "M12 3 19 6v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6l7-3Z",
   };
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
