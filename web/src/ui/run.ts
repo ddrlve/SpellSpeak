@@ -14,7 +14,7 @@ import { sfx } from "../game/sfx";
 import { KIND_LABEL, SHARDS } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment } from "../reading/align";
 import { followArea } from "./area";
-import { friendReveal } from "./friend";
+import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, fill, h, icon } from "./dom";
 import { mapScreen, selectChapter, stars } from "./map";
 import { openPractice } from "./practice";
@@ -466,13 +466,13 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     const sum = summarize(results);
     const hasNext = chapterIndex + 1 < CHAPTERS.length;
     const firstClear = !progress.runDone(chapter.id);
-    const wasCleared = progress.chapterCleared(chapterIndex);
+    const before = storyBefore(chapterIndex);
     progress.finishRun(
       chapter.id,
       results.map((r) => [r.scroll.id, r.stars]),
       { stars: sum.stars, banished: sum.banished },
     );
-    const freed = !wasCleared && progress.chapterCleared(chapterIndex) ? chapter.friend : "none";
+    const story = storyDue(chapterIndex, before);
     const news = { firstClear, hasNext };
     // The run is over: no pause, no HUD over the ghoul.
     state = "summary";
@@ -481,15 +481,12 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     paint();
     await app.stage.ghoulFlee();
     if (!alive) return;
-    if (freed !== "none") {
-      // A freed friend gets the whole screen first; the summary waits for "Lanjut".
+    if (story) {
+      // A freed friend (and, after the last level, the ending) gets the whole screen first; the summary waits for "Lanjut".
       parchment.hidden = true;
       sfx.win();
       app.stage.celebrate();
-      const reveal = friendReveal(root.querySelector("section.run") ?? root, freed);
-      removeReveal = reveal.remove;
-      await reveal.done;
-      removeReveal = null;
+      await playStory(root.querySelector("section.run") ?? root, chapterIndex, before, (r) => (removeReveal = r));
       if (!alive) return;
       parchment.hidden = false;
     } else if (sum.stars >= 2) {

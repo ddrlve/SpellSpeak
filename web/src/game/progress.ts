@@ -121,6 +121,13 @@ export const progress = {
     return chapterIndex === 0 || progress.chapterCleared(chapterIndex - 1);
   },
 
+  /** Friends freed so far: the friend of every cleared level, in level order. */
+  freedFriends: (): ("bunny" | "fox")[] =>
+    CHAPTERS.flatMap((c, i) => (c.friend !== "none" && progress.chapterCleared(i) ? [c.friend] : [])),
+
+  /** Every level cleared: the story is over. */
+  allCleared: () => CHAPTERS.every((_, i) => progress.chapterCleared(i)),
+
   /** Can be opened but the player has not tapped it open yet. */
   readyToOpen: (chapterIndex: number) => chapterIndex > 0 && progress.canOpen(chapterIndex) && !state.opened.includes(CHAPTERS[chapterIndex].id),
 

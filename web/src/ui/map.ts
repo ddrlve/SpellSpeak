@@ -28,6 +28,7 @@ export function stars(n: number, max = 3, label = true): HTMLElement {
 
 export function mapScreen(root: HTMLElement): void {
   app.stage.setMode("map");
+  app.stage.setCompanions(progress.freedFriends());
   const firstLocked = CHAPTERS.findIndex((_, i) => !progress.isUnlocked(i));
   const lastOpen = firstLocked < 0 ? CHAPTERS.length - 1 : firstLocked - 1;
   if (!progress.isUnlocked(selected)) selected = lastOpen;

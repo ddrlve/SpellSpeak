@@ -14,7 +14,7 @@ import { sfx } from "../game/sfx";
 import { KIND_LABEL } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment, type WordResult } from "../reading/align";
 import { followArea } from "./area";
-import { friendReveal, type Friend } from "./friend";
+import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, h, icon } from "./dom";
 import { mapScreen, stars } from "./map";
 import { openPractice } from "./practice";
@@ -216,7 +216,8 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     const wasChallenge = challenge;
     const limit = CHALLENGE_SECONDS(ref.length);
     const beatClock = wasChallenge && n >= 2 && seconds <= limit + 0.6;
-    const wasDone = progress.chapterCleared(CHAPTERS.indexOf(chapter));
+    const before = storyBefore(CHAPTERS.indexOf(chapter));
+    const wasDone = before.cleared;
     progress.record(
       {
         at: new Date().toISOString(),
@@ -298,17 +299,10 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     // Practice mode: the next spell that is open for perfecting.
     const next = chapter.scrolls.slice(index + 1).find((s) => progress.canPractice(chapter.id, s.id));
     const chapterIndex = CHAPTERS.indexOf(chapter);
-    const freed = !wasChallenge && !wasDone && nowDone && chapter.friend !== "none";
     const nextLevel = CHAPTERS[chapterIndex + 1];
     const nextReady = !wasDone && nowDone && nextLevel !== undefined && progress.readyToOpen(chapterIndex + 1);
-    if (freed) {
-      const friend = chapter.friend as Friend;
-      afterReveal = () => {
-        const shown = friendReveal(root.querySelector("section.reading") ?? root, friend);
-        removeReveal = shown.remove;
-        void shown.done.then(() => (removeReveal = null));
-      };
-    }
+    if (!wasChallenge && storyDue(chapterIndex, before))
+      afterReveal = () => void playStory(root.querySelector("section.reading") ?? root, chapterIndex, before, (r) => (removeReveal = r));
     const title = wasChallenge
       ? beatClock
         ? "Kilat! Kamu lebih cepat dari hantu."
