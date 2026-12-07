@@ -166,7 +166,9 @@ export class Caster {
     const stopped = new Set(order.slice(0, blocked));
     const flights = shards.map(async (s, i) => {
       await this.fx.wait(i * 0.13);
+      // Aimed where the wizard stands, so a lifted wizard (Roots Lift) lets it pass under.
       const target = h.cat.pointAt(0.5, 0.45);
+      target.y -= h.cat.lift * h.cat.root.scale.y;
       const stop = stopped.has(i) && shield ? Math.max(shield.stopX(), target.x) : target.x;
       const from = s.position.clone();
       const to = from.clone().lerp(target, (from.x - stop) / Math.max(0.01, from.x - target.x));

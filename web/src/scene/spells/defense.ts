@@ -6,7 +6,9 @@
 import gsap from "gsap";
 import * as THREE from "three";
 import type { SpellId } from "../../game/spells";
-import { block, curlPath, ELEMENT_COLOR, flameDome, ICE, rand, Root, swoosh, WHITE } from "./kit";
+import { bloomOnRoot, plants } from "./flora";
+import { curlPath, ELEMENT_COLOR, flameDome, ICE, rand, Root, swoosh, WHITE } from "./kit";
+import { place, tween } from "./pictures";
 import type { Scope } from "./scope";
 
 export interface Shield {
@@ -27,61 +29,34 @@ function shatter(fx: Scope, shard: THREE.Mesh): void {
   fx.drop(shard);
 }
 
+/** The wall picture rises out of the ground a bit more with every clear word. */
 function stonesWall(fx: Scope): Shield {
   const h = fx.host;
   const cat = h.cat.root.position;
-  const x = cat.x + 1.9 * h.cat.root.scale.x;
   const s = h.cat.root.scale.x;
-  const layout = [
-    { dx: -0.55, y: 0, w: 0.6, hgt: 0.62 },
-    { dx: 0.08, y: 0, w: 0.66, hgt: 0.66 },
-    { dx: 0.7, y: 0, w: 0.56, hgt: 0.6 },
-    { dx: -0.25, y: 0.64, w: 0.62, hgt: 0.58 },
-    { dx: 0.4, y: 0.66, w: 0.6, hgt: 0.56 },
-    { dx: 0.08, y: 1.24, w: 0.56, hgt: 0.5 },
-  ];
-  // The wall stands across the path, turned so its face shows.
-  const wall = fx.add(new THREE.Group());
-  wall.position.set(x, 0, cat.z + 0.4);
-  wall.rotation.y = -0.6;
-  wall.scale.setScalar(s);
-  const blocks = layout.map((b) => {
-    const m = block(b.w, b.hgt, 0.42);
-    m.geometry.translate(0, b.hgt / 2, 0);
-    m.position.set(b.dx, b.y, rand(-0.04, 0.04));
-    m.rotation.z = rand(-0.05, 0.05);
-    m.scale.set(1, 0.001, 1);
-    m.visible = false;
-    wall.add(m);
-    return { m, up: false };
-  });
+  const x = cat.x + 1.9 * s;
+  const z = cat.z + 0.4;
+  const wall = place(fx, "stones_wall/tembok", new THREE.Vector3(x, 0, z), 2.1 * s, [0.5, 0.015], 7);
+  wall.reveal = 0;
   let level = 0;
   return {
     charge(f) {
+      if (f > level) {
+        for (const dx of [-0.6, 0, 0.6]) h.particles.burst(new THREE.Vector3(x + dx * s, 0.15, z + 0.1), ELEMENT_COLOR.earth, 8, 1.6, 0.2);
+        h.shake(0.03);
+      }
       level = f;
-      blocks.forEach((b, i) => {
-        const want = f > i / blocks.length + 0.01;
-        if (want === b.up) return;
-        b.up = want;
-        b.m.visible = true;
-        gsap.to(b.m.scale, { y: want ? 1 : 0.001, duration: want ? 0.45 : 0.25, ease: want ? "back.out(2.2)" : "power2.in" });
-        if (want) {
-          const p = b.m.getWorldPosition(new THREE.Vector3());
-          h.particles.burst(p.setY(0.15), ELEMENT_COLOR.earth, 12, 1.6, 0.2);
-          h.shake(0.03);
-        }
-      });
+      gsap.to(wall, { reveal: f, duration: 0.45, ease: "back.out(1.6)", overwrite: "auto" });
     },
-    stopX: () => x + 0.35 * s,
+    stopX: () => x + 0.8 * s,
     async block(shard) {
       shatter(fx, shard);
       h.shake(0.05);
       gsap.fromTo(wall.position, { x: x - 0.08 }, { x, duration: 0.4, ease: "elastic.out(1, 0.3)" });
     },
     async dismiss() {
-      blocks.forEach((b, i) => gsap.to(b.m.position, { y: "-=1.8", duration: 0.6, delay: 0.3 + i * 0.05, ease: "power2.in" }));
-      if (level > 0) h.particles.burst(new THREE.Vector3(x, 0.3, cat.z + 0.4), ELEMENT_COLOR.earth, 30, 2.2, 0.26);
-      await fx.wait(1.1);
+      if (level > 0) h.particles.burst(new THREE.Vector3(x, 0.3, z), ELEMENT_COLOR.earth, 30, 2.2, 0.26);
+      await tween(wall, { reveal: 0, duration: 0.6, delay: 0.3, ease: "power2.in", overwrite: "auto" });
       fx.drop(wall);
     },
   };
@@ -137,31 +112,38 @@ function rootsLift(fx: Scope): Shield {
   const base = h.cat.root.position.clone();
   const s = h.cat.root.scale.x;
   const top = 1.25 * s;
+  const front = base.z - 0.1;
+  const blooms: (() => void)[] = [];
   const roots = [-1, 0, 1].map((side, i) => {
-    const pts = curlPath(new THREE.Vector3(base.x + side * 0.15, 0, base.z - 0.1), top, 0.35, 0.35 * s, i * 2.1);
+    const pts = curlPath(new THREE.Vector3(base.x + side * 0.15, 0, front), top, 0.35, 0.35 * s, i * 2.1);
     const r = new Root(pts, (0.13 + (side === 0 ? 0.04 : 0)) * s);
     fx.add(r.mesh);
+    blooms.push(bloomOnRoot(fx, r, pts, 0.3 * s, { flowers: 1, leaves: 2, frontZ: front }));
     return r;
   });
-  let level = 0;
+  const garden = plants(fx, base, 0.85 * s, 4, 0.32 * s);
+  let opened = false;
   return {
     charge(f) {
-      level = f;
       gsap.to(roots, { grow: f, duration: 0.45, ease: "power2.out", stagger: 0.04 });
       gsap.to(h.cat, { lift: f * top, duration: 0.5, ease: "back.out(1.6)" });
-      if (f > 0) h.particles.burst(base.clone().setY(0.15), ELEMENT_COLOR.roots, 10, 1.4, 0.16);
+      if (f <= 0) return;
+      h.particles.burst(base.clone().setY(0.15), ELEMENT_COLOR.roots, 10, 1.4, 0.16);
+      if (!opened) garden.open();
+      opened = true;
     },
     stopX: () => base.x - 5,
     async block(shard) {
       // The shard flies under the raised wizard and fades away behind.
-      await new Promise<void>((r) => gsap.to(shard.position, { x: base.x - 4, duration: 0.35, ease: "none", onComplete: r }));
+      await tween(shard.position, { x: base.x - 4, duration: 0.35, ease: "none" });
       fx.drop(shard);
     },
     async dismiss() {
+      void garden.close();
       gsap.to(h.cat, { lift: 0, duration: 0.5, ease: "power2.in" });
-      await new Promise<void>((r) => gsap.to(roots, { grow: 0, duration: 0.5, ease: "power2.in", onComplete: r }));
+      await tween(roots, { grow: 0, duration: 0.5, ease: "power2.in" });
+      blooms.forEach((off) => off());
       roots.forEach((r) => fx.drop(r.mesh));
-      void level;
     },
   };
 }

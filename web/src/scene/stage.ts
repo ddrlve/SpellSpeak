@@ -17,6 +17,7 @@ import { fireflies, magicRing, Particles } from "./fx";
 import { lightShaft, radialGlow } from "./textures";
 import type { Spell } from "../game/spells";
 import { Caster } from "./spells/caster";
+import { loadArt } from "./spells/pictures";
 import type { FxHost } from "./spells/scope";
 
 export type StageMode = "title" | "map" | "battle";
@@ -118,14 +119,15 @@ export class Stage {
 
   async load(): Promise<void> {
     const names = [CAT_READY.texture, CAT_ATTACK.texture, "friend_bunny", "friend_fox", "spell_fireball", ...Array.from({ length: 10 }, (_, i) => `ghoul_${i}`)];
-    await Promise.all(
-      names.map(async (n) => {
+    await Promise.all([
+      ...names.map(async (n) => {
         const t = await this.loader.loadAsync(ASSET(`${n}.png`));
         t.colorSpace = THREE.SRGBColorSpace;
         t.anisotropy = 4;
         this.tex.set(n, t);
       }),
-    );
+      loadArt(),
+    ]);
     this.forest = await buildForest(this.renderer);
     this.build();
     this.layout();
@@ -164,7 +166,7 @@ export class Stage {
     s.add(this.cat.root);
     s.add(this.particles.points);
 
-    // Only the 3D spell props (rocks, roots, ice) use lit materials.
+    // Only the 3D spell props (roots, ice) use lit materials.
     const sun = new THREE.DirectionalLight("#fff1d6", 2.2);
     sun.position.set(-3, 6, 5);
     s.add(new THREE.HemisphereLight("#dff3ff", "#3b2f22", 1.4), sun);
