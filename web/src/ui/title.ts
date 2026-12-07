@@ -10,11 +10,11 @@ import { openSettings } from "./settings";
 
 const MB = (n: number) => (n / 1048576).toFixed(0);
 
-/** The first open level not played to the end, or with a spell still at zero stars; null when all are done. */
+/** The first open level not played to the end, or without enough stars yet; null when all are done or the next one waits to be opened on the map. */
 function nextLevel(): number | null {
   for (let c = 0; c < CHAPTERS.length; c++) {
     if (!progress.isUnlocked(c)) break;
-    if (!progress.runDone(CHAPTERS[c].id) || !progress.chapterComplete(c)) return c;
+    if (!progress.chapterCleared(c)) return c;
   }
   return null;
 }

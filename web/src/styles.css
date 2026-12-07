@@ -552,6 +552,111 @@ dialog {
 .chapter-card[aria-pressed="true"] .card-art img {
   transform: translateX(-50%) translateY(-6px) scale(1.06);
 }
+/* Level gates: locked, ready to open (tap), and the moment the lock breaks. */
+.card-lock {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(15, 42, 32, 0.75);
+  color: var(--cream);
+  font-size: 22px;
+  transform: translate(-50%, -50%);
+}
+.chapter-card[data-state="ready"] {
+  box-shadow:
+    0 0 0 2px var(--lumen),
+    0 0 26px rgba(255, 211, 110, 0.55),
+    0 8px 26px rgba(4, 18, 12, 0.35);
+}
+.chapter-card[data-state="ready"] .card-art {
+  filter: grayscale(0.35) brightness(0.85);
+}
+.chapter-card[data-state="ready"] .card-lock {
+  background: var(--lumen);
+  color: var(--ink);
+  box-shadow: 0 0 0 6px rgba(255, 211, 110, 0.35), 0 0 24px rgba(255, 211, 110, 0.9);
+  animation: lock-wiggle 1.6s ease-in-out infinite;
+}
+.ready-text {
+  color: var(--lumen);
+  font-weight: 700;
+}
+.chapter-card[data-state="unlocking"] {
+  animation: card-unlock 1.1s var(--ease-out) both;
+}
+.chapter-card[data-state="unlocking"] .card-lock {
+  background: var(--lumen);
+  color: var(--ink);
+  animation: lock-break 0.7s ease-in both;
+}
+.chapter-card[data-state="unlocking"] .card-art::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  background: radial-gradient(circle, rgba(255, 246, 200, 0.95) 0%, rgba(255, 211, 110, 0.6) 25%, transparent 60%);
+  animation: lock-flash 1s ease-out 0.35s both;
+}
+@keyframes lock-wiggle {
+  0%,
+  60%,
+  100% {
+    rotate: 0deg;
+  }
+  70% {
+    rotate: -14deg;
+  }
+  80% {
+    rotate: 12deg;
+  }
+  90% {
+    rotate: -6deg;
+  }
+}
+@keyframes lock-break {
+  30% {
+    scale: 1.25;
+    rotate: -12deg;
+  }
+  100% {
+    scale: 1.8;
+    rotate: 20deg;
+    opacity: 0;
+  }
+}
+@keyframes lock-flash {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.2;
+  }
+}
+/* The opened card replaces the locked one without the entrance rise, with one glow. */
+.chapters li .chapter-card.just-opened {
+  animation: card-glow 1s ease-out both;
+}
+@keyframes card-glow {
+  from {
+    box-shadow:
+      0 0 0 3px var(--lumen),
+      0 0 40px rgba(255, 211, 110, 0.9);
+  }
+}
+@keyframes card-unlock {
+  40% {
+    scale: 1.08;
+  }
+}
 .card-name {
   padding: 8px 14px 0;
   font-family: var(--font-display);
@@ -1715,6 +1820,51 @@ dialog {
 .unlock .icon-play {
   color: var(--robe);
 }
+.unlock.ready {
+  background: var(--swipe) center / 100% 100% no-repeat;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+}
+.unlock.ready .icon {
+  color: var(--robe-deep);
+}
+.star-gate {
+  width: min(460px, 100%);
+  margin: 14px auto 0;
+  text-align: center;
+}
+.sg-text {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  margin: 0;
+  font-weight: 700;
+  color: var(--robe-deep);
+}
+.sg-text .icon {
+  color: var(--lumen-deep);
+}
+.sg-bar {
+  display: block;
+  height: 10px;
+  margin: 8px 0 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(44, 35, 64, 0.1);
+  overflow: hidden;
+}
+.sg-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--lumen-deep), var(--lumen));
+}
+.sg-hint {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
 .run-list-note {
   margin: 16px 0 6px;
   text-align: center;
@@ -2558,6 +2708,14 @@ dialog h2 {
   }
   .parchment {
     animation: none;
+  }
+  .chapter-card[data-state="ready"] .card-lock,
+  .chapter-card[data-state="unlocking"],
+  .chapter-card[data-state="unlocking"] .card-art::after {
+    animation: none;
+  }
+  .chapter-card[data-state="unlocking"] .card-lock {
+    animation: fade-out 0.4s ease-in both;
   }
   .fr-rays,
   .fr-aura,
