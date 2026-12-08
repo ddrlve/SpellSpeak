@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finalAlignment, liveProgress, normalizeWords } from "../src/reading/align";
+import { finalAlignment, joinCompounds, liveProgress, normalizeWords } from "../src/reading/align";
 
 const ref = normalizeWords("The cat thinks three spells are enough.");
 
@@ -43,5 +43,38 @@ describe("finalAlignment", () => {
     expect(a.deletions).toBe(1);
     expect(a.insertions).toBe(1);
     expect(a.wer).toBeCloseTo(3 / 7);
+  });
+});
+
+describe("words that sound the same", () => {
+  it("counts a homophone the ASR wrote as the reference word", () => {
+    const a = finalAlignment(normalizeWords("Thunder, shatter their frozen throne"), "thunder shatter there frozen thrown");
+    expect(a.words.every((w) => w.status === "correct")).toBe(true);
+    expect(a.wer).toBe(0);
+  });
+
+  it("ignores an apostrophe the ASR added", () => {
+    const a = finalAlignment(normalizeWords("Three flames, burn him"), "three flame's burn him");
+    expect(a.words.every((w) => w.status === "correct")).toBe(true);
+  });
+
+  it("joins a compound the ASR split in two", () => {
+    const a = finalAlignment(normalizeWords("Furious whirlpool, drag the villain underneath"), "furious whirl pool drag the villain under neath");
+    expect(a.words.every((w) => w.status === "correct")).toBe(true);
+    expect(a.insertions).toBe(0);
+  });
+
+  it("still marks a real sound swap as wrong", () => {
+    const a = finalAlignment(normalizeWords("Three flames, burn him"), "tree flames burn him");
+    expect(a.words[0]).toMatchObject({ status: "substituted", heard: "tree" });
+  });
+
+  it("does not join two words that are both in the scroll", () => {
+    expect(joinCompounds(["wind", "throw", "him", "back"], ["wind", "throw", "him", "back"])).toEqual(["wind", "throw", "him", "back"]);
+  });
+
+  it("lights homophones live too", () => {
+    const ref = normalizeWords("Golden sun, thaw this valley");
+    expect([...liveProgress(ref, "golden son").matched]).toEqual([0, 1]);
   });
 });

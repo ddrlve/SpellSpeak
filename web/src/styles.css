@@ -2836,3 +2836,85 @@ dialog h2 {
     opacity: 0;
   }
 }
+
+/* ------------------------------------------------------------------ witch HP (level run) */
+
+.me-hp {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 2;
+}
+.me-hp .hp-fill {
+  background: linear-gradient(90deg, #3fae6a, #9be07a);
+}
+.me-hp[data-low="true"] .hp-fill {
+  background: linear-gradient(90deg, #d9443a, #ff8a5c);
+  animation: hp-low 0.9s ease-in-out infinite;
+}
+.me-heart {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+.me-num {
+  font-size: 12px;
+  opacity: 0.85;
+  min-width: 4.2em;
+}
+.me-hit {
+  position: absolute;
+  right: 6px;
+  top: -4px;
+  color: #ff8a5c;
+  font-size: 15px;
+  opacity: 0;
+  pointer-events: none;
+}
+.me-hit.show {
+  animation: me-hit 1.1s var(--ease-out);
+}
+@keyframes me-hit {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+}
+.me-hp.hurt {
+  animation: me-hurt 0.45s ease-out;
+}
+@keyframes me-hurt {
+  25% {
+    transform: translateX(-5px);
+    background: rgba(140, 30, 24, 0.75);
+  }
+  60% {
+    transform: translateX(4px);
+  }
+}
+.pop-hurt {
+  margin: 2px 0 0;
+  color: #ffb08a;
+  font-weight: 800;
+  font-size: 13px;
+}
+.lost-note {
+  margin: 0.4em 0 0.8em;
+  font-size: 14px;
+  opacity: 0.9;
+}
+@media (max-width: 640px) {
+  .me-hp {
+    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  }
+  .me-hp .hp {
+    width: 84px;
+  }
+}

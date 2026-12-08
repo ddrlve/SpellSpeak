@@ -34,11 +34,23 @@ export const RUN_ORDER: SpellId[] = [
   "world_of_thunder",
 ];
 
-export const GHOUL_HP = 75;
-/** Damage of an attack spell read fully clear. Only such a reading (3 stars) can banish a ghoul. */
-export const FULL_HIT = 100;
-/** A weaker attack hurts the ghoul but always leaves it at least this much HP. */
-export const MIN_HP = 10;
+/** Ghoul HP. Divisible by 2 and 3, so the star hits below land on whole numbers. */
+export const GHOUL_HP = 60;
+/**
+ * HP an attack takes from the ghoul, by stars. 3 stars banishes it outright,
+ * 2 stars takes half of its full HP, 1 star a third, 0 stars (or a fizzle) nothing.
+ */
+export const HIT_BY_STARS = [0, GHOUL_HP / 3, GHOUL_HP / 2, GHOUL_HP] as const;
+
+/** The cat witch's HP for the whole run. At 0 the run is lost. */
+export const PLAYER_HP = 100;
+/**
+ * HP the ghoul takes from the witch when it survives an attack spell and
+ * strikes back, by the stars of that attack. A better reading leaves it weaker.
+ */
+export const COUNTER_BY_STARS = [20, 15, 10] as const;
+/** HP each ice shard takes when the shield does not stop it. */
+export const SHARD_HIT = 5;
 
 export function runScrolls(chapter: Chapter): Scroll[] {
   return RUN_ORDER.map((id) => {
@@ -48,9 +60,9 @@ export function runScrolls(chapter: Chapter): Scroll[] {
   });
 }
 
-/** HP an attack takes, from the share of words read clearly. A fizzled spell does nothing. */
-export function damageFor(power: number): number {
-  return power < FIZZLE ? 0 : Math.round(FULL_HIT * power);
+/** HP an attack with this many stars takes. A fizzled spell (power below FIZZLE) does nothing. */
+export function damageFor(stars: number, power = 1): number {
+  return power < FIZZLE ? 0 : HIT_BY_STARS[Math.max(0, Math.min(3, stars))];
 }
 
 /** One spell read inside a run. */
@@ -69,27 +81,44 @@ export interface TurnResult {
   blocked: number;
   /** Ghoul HP after this turn; 0 means it was banished by this turn. */
   hpAfter: number;
+  /** HP the witch lost this turn: the ghoul's counter strike, or shards that got through. */
+  playerDamage: number;
+  /** Witch HP after this turn; 0 means the run is lost. */
+  playerHpAfter: number;
   lags: number[];
   audioSeconds: number;
   computeMs: number;
   reason: EndReason;
 }
 
-/** Scores one finished reading. `hp` is the ghoul's HP before the spell. */
-export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number): Pick<TurnResult, "correct" | "total" | "stars" | "power" | "damage" | "blocked" | "hpAfter"> {
+type TurnScore = Pick<TurnResult, "correct" | "total" | "stars" | "power" | "damage" | "blocked" | "hpAfter" | "playerDamage" | "playerHpAfter">;
+
+/**
+ * Scores one finished reading. `hp` is the ghoul's HP and `playerHp` the
+ * witch's HP before the spell.
+ * Attack: the ghoul loses HP by stars; if it is still standing it strikes back.
+ * Defense: the shield stops shards by power; every shard that gets through hurts the witch.
+ */
+export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number, playerHp = PLAYER_HP): TurnScore {
   const total = alignment.words.length;
   const correct = alignment.words.filter((w) => w.status === "correct").length;
   const power = total === 0 ? 0 : correct / total;
+  const stars = starsFor(correct, total);
   const attack = scroll.spell.kind === "attack";
-  const damage = attack ? damageFor(power) : 0;
+  const damage = attack ? damageFor(stars, power) : 0;
+  const hpAfter = Math.max(0, hp - damage);
+  const blocked = attack ? 0 : shardsBlocked(power);
+  const playerDamage = attack ? (hpAfter > 0 ? COUNTER_BY_STARS[Math.min(stars, 2)] : 0) : (SHARDS - blocked) * SHARD_HIT;
   return {
     correct,
     total,
-    stars: starsFor(correct, total),
+    stars,
     power,
     damage,
-    blocked: attack ? 0 : shardsBlocked(power),
-    hpAfter: Math.max(power === 1 ? 0 : MIN_HP, hp - damage),
+    blocked,
+    hpAfter,
+    playerDamage,
+    playerHpAfter: Math.max(0, playerHp - playerDamage),
   };
 }
 
@@ -114,7 +143,10 @@ export interface RunSummary {
   insertions: number;
   banished: number;
   blocked: number;
-  /** Shards thrown in all defense turns. */
+  /** The witch's HP at the end; 0 means she fell and the run was lost. */
+  playerHp: number;
+  lost: boolean;
+  /** Shards thrown in all defense turns that were played. */
   shards: number;
   lagMedianMs: number | null;
   lagP95Ms: number | null;
@@ -158,6 +190,8 @@ export function summarize(turns: TurnResult[]): RunSummary {
     insertions,
     banished: turns.filter((t) => t.damage > 0 && t.hpAfter === 0).length,
     blocked: sum((t) => t.blocked),
+    playerHp: turns.at(-1)?.playerHpAfter ?? PLAYER_HP,
+    lost: (turns.at(-1)?.playerHpAfter ?? PLAYER_HP) === 0,
     shards: defenses * SHARDS,
     lagMedianMs: percentile(lags, 50),
     lagP95Ms: percentile(lags, 95),

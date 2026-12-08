@@ -1,19 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { CHAPTERS, type Scroll } from "../src/game/content";
-import { damageFor, FULL_HIT, GHOUL_HP, RUN_ORDER, runScrolls, scoreTurn, shardsBlocked, summarize, type TurnResult } from "../src/game/run";
+import { COUNTER_BY_STARS, damageFor, GHOUL_HP, HIT_BY_STARS, PLAYER_HP, RUN_ORDER, runScrolls, scoreTurn, shardsBlocked, summarize, type TurnResult } from "../src/game/run";
 import { SHARDS, SPELLS } from "../src/game/spells";
 import { finalAlignment, normalizeWords } from "../src/reading/align";
 
 /** Plays a whole run with one transcript rule, the way the run screen chains turns. */
 function playRun(scrolls: Scroll[], say: (s: Scroll) => string): TurnResult[] {
   let hp = GHOUL_HP;
-  return scrolls.map((scroll) => {
+  let playerHp = PLAYER_HP;
+  const turns: TurnResult[] = [];
+  for (const scroll of scrolls) {
+    if (playerHp === 0) break;
     const heard = say(scroll);
     const alignment = finalAlignment(normalizeWords(scroll.text), heard);
-    const score = scoreTurn(scroll, alignment, hp);
+    const score = scoreTurn(scroll, alignment, hp, playerHp);
     hp = score.hpAfter === 0 ? GHOUL_HP : score.hpAfter;
-    return { scroll, alignment, heard, ...score, lags: [100, 200], audioSeconds: 2, computeMs: 400, reason: "complete" as const };
-  });
+    playerHp = score.playerHpAfter;
+    turns.push( { scroll, alignment, heard, ...score, lags: [100, 200], audioSeconds: 2, computeMs: 400, reason: "complete" as const });
+  }
+  return turns;
 }
 
 describe("run order", () => {
@@ -38,11 +43,13 @@ describe("run order", () => {
 });
 
 describe("damage and shield rules", () => {
-  it("does nothing below the fizzle line and full damage for a clear reading", () => {
+  it("hits by stars: 3 banishes, 2 takes half, 1 takes a third, 0 nothing", () => {
+    expect(damageFor(3)).toBe(GHOUL_HP);
+    expect(damageFor(2)).toBe(GHOUL_HP / 2);
+    expect(damageFor(1)).toBe(GHOUL_HP / 3);
     expect(damageFor(0)).toBe(0);
-    expect(damageFor(0.2)).toBe(0);
-    expect(damageFor(0.25)).toBe(Math.round(FULL_HIT * 0.25));
-    expect(damageFor(1)).toBe(FULL_HIT);
+    expect(damageFor(1, 0.2)).toBe(0);
+    expect(HIT_BY_STARS.every((n) => Number.isInteger(n))).toBe(true);
   });
 
   it("blocks shards like the shield animation does", () => {
@@ -55,7 +62,7 @@ describe("damage and shield rules", () => {
     const wall = CHAPTERS[0].scrolls.find((s) => s.spell.id === "stones_wall")!;
     const a = finalAlignment(normalizeWords(wall.text), wall.text);
     const r = scoreTurn(wall, a, 60);
-    expect(r).toMatchObject({ damage: 0, hpAfter: 60, blocked: SHARDS, stars: 3 });
+    expect(r).toMatchObject({ damage: 0, hpAfter: 60, blocked: SHARDS, stars: 3, playerDamage: 0 });
   });
 });
 
@@ -97,19 +104,81 @@ describe("a whole run", () => {
   });
 });
 
-describe("only a 3-star reading wins", () => {
-  it("keeps the ghoul alive below 3 stars, even after repeated hits", () => {
-    const attack = CHAPTERS[0].scrolls.find((s) => s.spell.kind === "attack")!;
-    const words = normalizeWords(attack.text);
-    const a = finalAlignment(words, words.slice(1).join(" "));
+/** Reads `scroll` with the first `miss` words left out. */
+function readMissing(scroll: Scroll, miss: number) {
+  const words = normalizeWords(scroll.text);
+  return finalAlignment(words, words.slice(miss).join(" "));
+}
+
+describe("star hits on the ghoul", () => {
+  // Level 4 lines are long enough to land on 2 and 1 stars by leaving words out.
+  const attack = CHAPTERS[3].scrolls.find((s) => s.spell.id === "stones_crush")!; // 5 words
+
+  it("banishes the ghoul at once with 3 stars, even at full HP", () => {
+    const r = scoreTurn(attack, readMissing(attack, 0), GHOUL_HP);
+    expect(r).toMatchObject({ stars: 3, hpAfter: 0, playerDamage: 0 });
+  });
+
+  it("takes half its full HP with 2 stars, so two 2-star hits banish it", () => {
+    const a = readMissing(attack, 1); // 4 of 5
     const first = scoreTurn(attack, a, GHOUL_HP);
-    expect(first.stars).toBeLessThan(3);
-    expect(first.hpAfter).toBeGreaterThan(0);
-    expect(scoreTurn(attack, a, first.hpAfter).hpAfter).toBeGreaterThan(0);
+    expect(first).toMatchObject({ stars: 2, hpAfter: GHOUL_HP / 2 });
+    expect(scoreTurn(attack, a, first.hpAfter).hpAfter).toBe(0);
+  });
+
+  it("takes a third of its full HP with 1 star, so three 1-star hits banish it", () => {
+    const a = readMissing(attack, 2); // 3 of 5
+    let hp = GHOUL_HP;
+    for (const left of [40, 20, 0]) {
+      const r = scoreTurn(attack, a, hp);
+      expect(r.stars).toBe(1);
+      expect(r.hpAfter).toBe(left);
+      hp = r.hpAfter;
+    }
+  });
+});
+
+describe("the ghoul hurts the witch", () => {
+  const attack = CHAPTERS[3].scrolls.find((s) => s.spell.id === "stones_crush")!;
+  const wall = CHAPTERS[0].scrolls.find((s) => s.spell.id === "stones_wall")!;
+
+  it("strikes back after an attack it survives, harder after a weaker reading", () => {
+    expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP, 100)).toMatchObject({ playerDamage: COUNTER_BY_STARS[2], playerHpAfter: 100 - COUNTER_BY_STARS[2] });
+    expect(scoreTurn(attack, readMissing(attack, 2), GHOUL_HP, 100).playerDamage).toBe(COUNTER_BY_STARS[1]);
+    expect(scoreTurn(attack, readMissing(attack, 5), GHOUL_HP, 100).playerDamage).toBe(COUNTER_BY_STARS[0]);
+  });
+
+  it("does not strike back when the attack banishes it", () => {
+    expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP / 2, 100).playerDamage).toBe(0);
+  });
+
+  it("hurts with every shard the shield does not stop", () => {
+    const r = scoreTurn(wall, finalAlignment(normalizeWords(wall.text), "hello"), GHOUL_HP, 100);
+    expect(r.blocked).toBe(0);
+    expect(r.playerDamage).toBeGreaterThan(0);
+    expect(r.playerHpAfter).toBe(100 - r.playerDamage);
+  });
+
+  it("never takes the witch below 0", () => {
+    expect(scoreTurn(attack, readMissing(attack, 5), GHOUL_HP, 5).playerHpAfter).toBe(0);
   });
 
   it("lets at least one shard through unless the reading is fully clear", () => {
     expect(shardsBlocked(0.95)).toBe(SHARDS - 1);
     expect(shardsBlocked(1)).toBe(SHARDS);
+  });
+});
+
+describe("losing a run", () => {
+  it("ends the run early when the witch falls, and the summary says so", () => {
+    const turns = playRun(runScrolls(CHAPTERS[0]), () => "hello");
+    const sum = summarize(turns);
+    expect(turns.length).toBeLessThan(RUN_ORDER.length);
+    expect(sum).toMatchObject({ lost: true, playerHp: 0, banished: 0 });
+  });
+
+  it("is survived by a fully clear run with all HP left", () => {
+    const sum = summarize(playRun(runScrolls(CHAPTERS[0]), (s) => s.text));
+    expect(sum).toMatchObject({ lost: false, playerHp: PLAYER_HP });
   });
 });

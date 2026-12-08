@@ -39,6 +39,66 @@ export function normalizeWords(text: string): string[] {
 type Op = "match" | "sub" | "del" | "ins";
 
 /**
+ * Words that sound exactly the same. The ASR writes what it hears, so a clear
+ * "their" often comes out as "there", and a clear "throne" as "thrown". These
+ * are not pronunciation mistakes, so they count as the reference word. Only
+ * true homophones go here: a pair that differs by any sound (back / bag,
+ * three / tree) must stay a substitution.
+ */
+const HOMOPHONES: string[][] = [
+  ["their", "there", "they're"],
+  ["throne", "thrown"],
+  ["through", "threw"],
+  ["sun", "son"],
+  ["great", "grate"],
+  ["break", "brake"],
+  ["world", "whirled"],
+  ["higher", "hire"],
+  ["build", "billed"],
+  ["him", "hymn"],
+  ["feet", "feat"],
+  ["armor", "armour"],
+  ["lightning", "lightening"],
+  ["villain", "villein", "villian"],
+];
+
+const CANON = new Map<string, string>();
+for (const group of HOMOPHONES) for (const w of group) CANON.set(w, group[0]);
+
+/**
+ * Comparison key of a word: homophones share one key, and an apostrophe the
+ * ASR put in ("flame's" for "flames") is ignored, since it is not a sound.
+ */
+export function wordKey(w: string): string {
+  const known = CANON.get(w);
+  if (known) return known;
+  const bare = w.replace(/'/g, "");
+  return CANON.get(bare) ?? bare;
+}
+
+/** True when the heard word sounds the same as the reference word. */
+export const sameWord = (ref: string, heard: string) => wordKey(ref) === wordKey(heard);
+
+/**
+ * The ASR sometimes splits one written word in two ("whirl pool", "sun light",
+ * "frost bitten"). When two heard words written together give a reference
+ * word, join them, so a clear compound is not counted as one wrong word plus
+ * one extra word.
+ */
+export function joinCompounds(ref: string[], hyp: string[]): string[] {
+  const keys = new Set(ref.map(wordKey));
+  const out: string[] = [];
+  for (let j = 0; j < hyp.length; j++) {
+    const next = hyp[j + 1];
+    if (next !== undefined && !keys.has(wordKey(hyp[j])) && keys.has(wordKey(hyp[j] + next))) {
+      out.push(hyp[j] + next);
+      j++;
+    } else out.push(hyp[j]);
+  }
+  return out;
+}
+
+/**
  * Costs are ordered so that, in this priority, the alignment has
  * 1) the fewest word edits, 2) the most matched words, 3) substitutions
  * between words that look alike (so "thinks" pairs with "tinks", not "three").
@@ -58,7 +118,7 @@ function charDistance(a: string, b: string): number {
   return prev[b.length] / Math.max(a.length, b.length, 1);
 }
 
-const step = (a: string, b: string) => (a === b ? MATCH : EDIT + Math.round(charDistance(a, b) * 999));
+const step = (a: string, b: string) => (sameWord(a, b) ? MATCH : EDIT + Math.round(charDistance(a, b) * 999));
 
 function table(ref: string[], hyp: string[]): number[][] {
   const d: number[][] = [];
@@ -80,7 +140,7 @@ function backtrack(d: number[][], ref: string[], hyp: string[], i: number, j: nu
   const ops: { op: Op; r?: number; h?: number }[] = [];
   while (i > 0 || j > 0) {
     if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + step(ref[i - 1], hyp[j - 1])) {
-      ops.push({ op: ref[i - 1] === hyp[j - 1] ? "match" : "sub", r: i - 1, h: j - 1 });
+      ops.push({ op: sameWord(ref[i - 1], hyp[j - 1]) ? "match" : "sub", r: i - 1, h: j - 1 });
       i--;
       j--;
     } else if (i > 0 && d[i][j] === d[i - 1][j] + EDIT) {
@@ -102,7 +162,7 @@ export interface LiveProgress {
 }
 
 export function liveProgress(ref: string[], hypText: string): LiveProgress {
-  const hyp = normalizeWords(hypText);
+  const hyp = joinCompounds(ref, normalizeWords(hypText));
   if (hyp.length === 0) return { cursor: 0, matched: new Set() };
   const d = table(ref, hyp);
   let best = 0;
@@ -117,7 +177,7 @@ export function liveProgress(ref: string[], hypText: string): LiveProgress {
 }
 
 export function finalAlignment(ref: string[], hypText: string): FinalAlignment {
-  const hyp = normalizeWords(hypText);
+  const hyp = joinCompounds(ref, normalizeWords(hypText));
   const d = table(ref, hyp);
   const words: WordResult[] = ref.map((word) => ({ word, status: "missed" }));
   const inserted: string[] = [];

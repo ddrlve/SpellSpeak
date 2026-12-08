@@ -45,7 +45,7 @@ Every number is measured during that attempt on that device and can be exported 
 
 | Number | Definition |
 | --- | --- |
-| WER | (S + D + I) / N between the scroll text and the final transcript, Levenshtein alignment over words (`src/reading/align.ts`) |
+| WER | (S + D + I) / N between the scroll text and the final transcript, Levenshtein alignment over words (`src/reading/align.ts`). A word counts as matched when the ASR wrote a true homophone of it (their/there, throne/thrown, sun/son), added an apostrophe (flame's), or split a compound in two (whirl pool); a word that sounds different still counts as an error |
 | Jeda teks (median, p95) | For each transcript change: time from the newest audio block reaching the main thread to the updated text arriving back from the worker. Does not include the model's chunk look ahead |
 | RTF | Worker compute time divided by audio length for the turn |
 | Stars | Game rule, not a metric: share of words heard clearly (`starsFor` in `src/game/progress.ts`), per spell and over all words of a level run |
@@ -78,7 +78,8 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 Modes:
 
 - **Level run** (main mode, `src/ui/run.ts`, rules in `src/game/run.ts`): a level is played as one run of all 14 spells with no button in between. The mic opens by itself for each spell; after the spell plays, the result (stars, clear words, the unclear words) floats over the ghoul next to its HP bar, then the next spell comes. A defense spell comes every third turn, when the ghoul strikes back (`RUN_ORDER`).
-  - Ghoul HP is 75. An attack takes 100 x power (nothing when it fizzles). Only a 3-star attack can banish a ghoul; below that it keeps at least 10 HP and strikes the cat witch. Defense spells do not change HP, and only a 3-star reading blocks every shard. A ghoul still standing after the last spell runs away.
+  - Ghoul HP is 60. An attack hits by stars: 3 stars banishes the ghoul at once, 2 stars takes half of its full HP (30), 1 star a third (20), 0 stars (or a fizzle) nothing. A ghoul that survives an attack strikes the cat witch back. Defense spells do not change ghoul HP, and only a 3-star reading blocks every shard. A ghoul still standing after the last spell runs away.
+  - The cat witch has 100 HP for the whole run (bar under the top bar). A counter strike takes 20 / 15 / 10 HP after a 0 / 1 / 2-star attack; every shard the shield does not stop takes 5. At 0 HP the run is lost: it ends right away, no stars are saved, and the summary offers "Coba lagi". Constants are in `src/game/run.ts` (`GHOUL_HP`, `HIT_BY_STARS`, `PLAYER_HP`, `COUNTER_BY_STARS`, `SHARD_HIT`).
   - No speech for 10 s, an ASR error, the Jeda button (or Esc), or hiding the tab pauses the run; the same spell starts over after "Lanjut".
   - Stars are saved only when the last spell has been read. The summary covers the whole run: stars from all words of the run, ghouls banished, shards blocked, stars per spell, words to practise, and the technical numbers (WER over all words, lag, RTF, how each turn ended, final transcript per spell).
 - **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): a spell opens on the map once its level was played to the end and the spell has at least one star. Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.

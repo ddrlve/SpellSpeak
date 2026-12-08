@@ -9,7 +9,7 @@ import { app } from "../app";
 import { CHAPTERS, type PracticeWord, type Scroll } from "../game/content";
 import { listen, percentile, type Outcome, type Turn } from "../game/listen";
 import { progress } from "../game/progress";
-import { GHOUL_HP, runScrolls, scoreTurn, summarize, type RunSummary, type TurnResult, type WeakWord } from "../game/run";
+import { GHOUL_HP, PLAYER_HP, runScrolls, scoreTurn, summarize, type RunSummary, type TurnResult, type WeakWord } from "../game/run";
 import { sfx } from "../game/sfx";
 import { KIND_LABEL, SHARDS } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment } from "../reading/align";
@@ -28,6 +28,8 @@ const STUCK_MS = 4000;
 const POP_MS = 1500;
 /** The new sentence shows this long before the mic opens, so the eyes can find the first word. */
 const LOOK_MS = 450;
+
+const LOST_TITLE = "Kamu kalah. Nyawamu habis.";
 
 const RUN_TITLES = [
   "Level selesai. Ulangi pelan-pelan, satu kata satu kata.",
@@ -50,9 +52,9 @@ function popTitle(r: TurnResult): string {
     if (r.blocked === 0) return "Perisainya belum jadi";
     return `${r.blocked} dari ${SHARDS} es tertahan`;
   }
-  if (r.damage === 0) return "Mantranya padam";
   if (r.hpAfter === 0) return r.stars === 3 ? "Sempurna! Hantu lenyap" : "Hantu lenyap!";
-  return ["Hantu menyerangmu!", "Hantu membalas!", "Hampir! Hantu membalas", "Sempurna!"][r.stars];
+  if (r.damage === 0) return "Mantranya padam";
+  return ["Hantu menyerangmu!", "Sepertiga nyawa hantu hilang", "Setengah nyawa hantu hilang!", "Sempurna!"][r.stars];
 }
 
 export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
@@ -64,6 +66,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   /** Index in `order` of the spell being read. */
   let at = 0;
   let hp = GHOUL_HP;
+  let playerHp = PLAYER_HP;
   let ghouls = 0;
   let turn: Turn | null = null;
   let abortTurn: (() => void) | null = null;
@@ -101,6 +104,32 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const pop = h("div.foe-pop", { role: "status" });
   const foe = h("div.foe", { hidden: true }, pop, foeHp);
 
+  const meFill = h("i.hp-fill");
+  const meTrail = h("i.hp-trail");
+  const meBar = h("span.hp", { role: "meter", "aria-label": "Nyawamu", "aria-valuemin": "0", "aria-valuemax": String(PLAYER_HP) }, meTrail, meFill);
+  const meNum = h("span.me-num");
+  const meHp = h("div.foe-hp.me-hp", {}, h("img.me-heart", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }), h("span", {}, "Kamu"), meBar, meNum);
+  const meHit = h("span.me-hit", { "aria-hidden": "true" });
+  meHp.append(meHit);
+
+  const setPlayerHp = (value: number, lost = 0) => {
+    const f = value / PLAYER_HP;
+    for (const el of [meFill, meTrail]) el.style.transform = `scaleX(${f})`;
+    meBar.setAttribute("aria-valuenow", String(value));
+    meNum.textContent = `${value}/${PLAYER_HP}`;
+    meHp.dataset.low = String(f > 0 && f <= 0.3);
+    if (lost > 0) {
+      meHit.textContent = `-${lost}`;
+      meHit.classList.remove("show");
+      void meHit.offsetWidth;
+      meHit.classList.add("show");
+      meHp.classList.remove("hurt");
+      void meHp.offsetWidth;
+      meHp.classList.add("hurt");
+    }
+  };
+  setPlayerHp(PLAYER_HP);
+
   const setHp = (f: number, instant = false) => {
     for (const el of [hpFill, hpTrail]) {
       if (instant) el.style.transition = "none";
@@ -123,6 +152,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       stars(r.stars),
       h("p.pop-title", {}, popTitle(r)),
       h("p.pop-sub", {}, `${r.correct} dari ${r.total} kata jelas`),
+      r.playerDamage > 0 ? h("p.pop-hurt", {}, `Nyawamu -${r.playerDamage}`) : null,
       weak.length ? h("p.pop-weak", { lang: "en" }, ...weak.map((w) => h("span", {}, w))) : null,
     );
     pop.classList.remove("show");
@@ -324,7 +354,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       scroll: s,
       alignment: a,
       heard: o.final.text,
-      ...scoreTurn(s, a, hp),
+      ...scoreTurn(s, a, hp, playerHp),
       lags: o.lags,
       audioSeconds: o.final.audioSeconds,
       computeMs: o.final.computeMs,
@@ -363,6 +393,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     hp = r.hpAfter;
     setHp(hp / GHOUL_HP);
     showPop(r);
+    // Shards that got through already hit the witch in the defense animation.
+    if (s.spell.kind === "defense") hurtPlayer(r);
     if (s.spell.kind === "attack" && r.damage > 0 && hp === 0) {
       sfx.win();
       await wait(350);
@@ -374,10 +406,20 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     }
     if (r.blocked === SHARDS) sfx.win();
     if (s.spell.kind === "attack") {
-      if (r.stars < 3) app.stage.ghoulAttack();
-      else app.stage.ghoulHolds();
+      // The ghoul survived: it strikes back at the witch.
+      app.stage.ghoulAttack();
+      await wait(380);
+      if (!alive) return;
+      hurtPlayer(r);
     }
     await wait(POP_MS);
+  };
+
+  const hurtPlayer = (r: TurnResult) => {
+    if (r.playerDamage <= 0) return;
+    playerHp = r.playerHpAfter;
+    setPlayerHp(playerHp, r.playerDamage);
+    sfx.soft();
   };
 
   // ------------------------------------------------------------ pause
@@ -457,8 +499,26 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       }
       await castTurn(s, o);
       at++;
+      if (playerHp === 0) break;
     }
-    if (alive) await finish();
+    if (!alive) return;
+    if (playerHp === 0) await lose();
+    else await finish();
+  };
+
+  /** The witch fell before the last spell: no stars are kept, the run can be played again. */
+  const lose = async () => {
+    const sum = summarize(results);
+    state = "summary";
+    cancelAnimationFrame(raf);
+    foe.hidden = true;
+    meHp.hidden = true;
+    paint();
+    await app.stage.catFall();
+    if (!alive) return;
+    await app.stage.ghoulFlee();
+    if (!alive) return;
+    showSummary(sum, { firstClear: false, hasNext: false });
   };
 
   let removeReveal: (() => void) | null = null;
@@ -478,6 +538,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
+    meHp.hidden = true;
     paint();
     await app.stage.ghoulFlee();
     if (!alive) return;
@@ -502,7 +563,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
-    const next = CHAPTERS[chapterIndex + 1];
+    const next = sum.lost ? undefined : CHAPTERS[chapterIndex + 1];
     const weak = sum.weak.slice(0, 6);
     clear(summaryBox);
     fill(
@@ -512,18 +573,27 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         "div.result-head",
         {},
         stars(sum.stars),
-        h("div", {}, h("p.result-title", {}, RUN_TITLES[sum.stars]), h("p.result-sub", {}, `${sum.correct} dari ${sum.total} kata terdengar jelas.`)),
+        h(
+          "div",
+          {},
+          h("p.result-title", {}, sum.lost ? LOST_TITLE : RUN_TITLES[sum.stars]),
+          h("p.result-sub", {}, `${sum.correct} dari ${sum.total} kata terdengar jelas.`),
+        ),
       ),
+      sum.lost
+        ? h("p.lost-note", {}, `Kamu sampai di mantra ${results.length} dari ${order.length}. Bintang level ini tidak disimpan. Baca lebih jelas supaya hantu cepat lenyap dan tidak sempat menyerang.`)
+        : null,
       h(
         "ul.run-stats",
         {},
         h("li", {}, h("b", {}, `${sum.correct}/${sum.total}`), h("span", {}, "kata jelas")),
         h("li", {}, h("b", {}, String(sum.banished)), h("span", {}, "hantu dikalahkan")),
         h("li", {}, h("b", {}, `${sum.blocked}/${sum.shards}`), h("span", {}, "es ditahan")),
+        h("li", {}, h("b", {}, `${sum.playerHp}/${PLAYER_HP}`), h("span", {}, "sisa nyawa")),
       ),
       news.firstClear ? h("p.unlock", {}, icon("star"), "Latihan per mantra terbuka! Mantra tanpa bintang juga bisa dilatih sendiri.") : null,
       next ? starGate(chapterIndex) : null,
-      h("p.run-list-note", {}, "Mantra di level ini. Ketuk mantra untuk melatihnya sendiri."),
+      h("p.run-list-note", {}, sum.lost ? "Mantra yang sempat dibaca." : "Mantra di level ini. Ketuk mantra untuk melatihnya sendiri."),
       h(
         "ol.run-spells",
         {},
@@ -557,9 +627,15 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       h(
         "div.result-actions",
         {},
-        h("button.btn.btn-quiet", { type: "button", onclick: () => app.show((r) => runScreen(r, chapterIndex)) }, "Main lagi"),
-        h("button.btn.btn-quiet", { type: "button", onclick: toMap }, "Sempurnakan mantra"),
-        next && progress.isUnlocked(chapterIndex + 1)
+        h(
+          sum.lost ? "button.btn.btn-primary" : "button.btn.btn-quiet",
+          { type: "button", onclick: () => app.show((r) => runScreen(r, chapterIndex)) },
+          sum.lost ? "Coba lagi" : "Main lagi",
+        ),
+        sum.lost ? h("button.btn.btn-quiet", { type: "button", onclick: toMap }, "Kembali ke peta") : h("button.btn.btn-quiet", { type: "button", onclick: toMap }, "Sempurnakan mantra"),
+        sum.lost
+          ? null
+          : next && progress.isUnlocked(chapterIndex + 1)
           ? h("button.btn.btn-primary", { type: "button", onclick: () => app.show((r) => runScreen(r, chapterIndex + 1)) }, "Level berikutnya")
           : next && progress.readyToOpen(chapterIndex + 1)
             ? h("button.btn.btn-primary", { type: "button", onclick: toMap }, icon("lock"), `Buka Level ${next.level}`)
@@ -619,6 +695,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       { "aria-label": `${chapter.title}, level ${chapter.level}` },
       h("header.topbar", {}, pauseBtn, where, muteButton()),
       foe,
+      meHp,
       parchment,
     ),
   );
@@ -644,6 +721,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     window.clearTimeout(popTimer);
     cancelAnimationFrame(raf);
     app.stage.dismissGhoul();
+    app.stage.catRecover();
     app.stage.setListening(false);
     app.stage.clearFriend();
     removeReveal?.();

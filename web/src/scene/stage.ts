@@ -686,6 +686,24 @@ export class Stage {
       .to(g.root.position, { x: this.ghoulHome.x, duration: this.reduced ? 0 : 0.55, ease: "power2.out" }, "+=0.15");
   }
 
+  /** The witch ran out of HP: she topples over and sinks a little. The run is lost. */
+  async catFall(): Promise<void> {
+    const cat = this.cat;
+    this.castTimer?.kill();
+    gsap.killTweensOf(cat, "squash,lean,shiftX,tilt,lift,sink");
+    this.shake(0.14);
+    this.particles.burst(cat.pointAt(0.5, 0.6), AMBER, 20, 2, 0.18);
+    await gsap
+      .timeline()
+      .to(cat, { squash: 0.18, lean: 0.2, duration: this.reduced ? 0 : 0.18, ease: "power2.out" })
+      .to(cat, { tilt: 0.55, squash: 0.1, sink: 0.25, duration: this.reduced ? 0 : 0.7, ease: "bounce.out" });
+  }
+
+  /** Back on her feet, for the next run. */
+  catRecover(): void {
+    gsap.to(this.cat, { tilt: 0, squash: 0, lean: 0, sink: 0, duration: 0.5, ease: "back.out(2)" });
+  }
+
   /** The ghoul is weakened but stays; practise the amber words to finish it. */
   ghoulHolds(): void {
     const g = this.ghoul;

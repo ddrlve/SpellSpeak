@@ -10,11 +10,13 @@ import { listen, percentile, type Turn } from "../game/listen";
 import { progress } from "../game/progress";
 import { sfx } from "../game/sfx";
 import { hasVoice, speak } from "../game/voice";
-import { normalizeWords } from "../reading/align";
+import { joinCompounds, normalizeWords, sameWord } from "../reading/align";
 import { clear, h, icon } from "./dom";
 
 export function openPractice(p: PracticeWord): void {
   const sound = p.sound ? SOUNDS[p.sound] : null;
+  /** The word was heard, also as a homophone or split in two ("whirl pool"). */
+  const heardWord = (text: string) => joinCompounds([p.word], normalizeWords(text)).some((w) => sameWord(p.word, w));
   const segments = parseSay(p.say);
   const say = h("p.say", { "aria-label": `Cara baca: ${p.say.replace(/[[\]]/g, "")}`, hidden: !segments.some((x) => x.focus) });
   for (const seg of segments) say.append(seg.focus ? h("mark", {}, seg.text) : seg.text);
@@ -58,7 +60,7 @@ export function openPractice(p: PracticeWord): void {
       noSpeechSeconds: 5,
       onPartial: (q) => (feedback.textContent = q.text ? `Terdengar: ${q.text}` : ""),
       onLevel: (l) => app.stage.setLevel(l),
-      completeAfterMs: (text) => (normalizeWords(text).includes(p.word) ? 450 : null),
+      completeAfterMs: (text) => (heardWord(text) ? 450 : null),
     });
     void turn.done.then((o) => {
       turn = null;
@@ -70,7 +72,7 @@ export function openPractice(p: PracticeWord): void {
         return;
       }
       const heard = normalizeWords(o.final.text);
-      const ok = heard.includes(p.word);
+      const ok = heardWord(o.final.text);
       progress.record(
         {
           at: new Date().toISOString(),
