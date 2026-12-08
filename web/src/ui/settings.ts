@@ -1,6 +1,7 @@
 /** Settings: participant code and data export for user testing, sound, privacy. */
 import { app } from "../app";
 import { progress } from "../game/progress";
+import { MODEL_NAME } from "../asr/models";
 import { h, icon } from "./dom";
 
 export function openSettings(): void {
@@ -19,7 +20,7 @@ export function openSettings(): void {
   const download = () => {
     progress.participant = code.value;
     const data = progress.exportJson({
-      model: "sherpa-onnx-streaming-zipformer-en-2023-06-26 (int8 encoder and joiner)",
+      model: MODEL_NAME,
       threads: app.model.threads,
       modelLoadMs: Math.round(app.model.loadMs),
       crossOriginIsolated: self.crossOriginIsolated,

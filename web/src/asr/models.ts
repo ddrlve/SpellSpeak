@@ -3,22 +3,41 @@
  * inference runs on the player's device. Files are kept in the Cache API, so
  * the second visit (and an offline demo) does not download again.
  */
-const REPO = "csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26";
+/**
+ * Kroko community model (zipformer2, CC-BY-SA 4.0, https://huggingface.co/Banafo/Kroko-ASR),
+ * converted by sherpa-onnx. Chosen over the LibriSpeech model
+ * sherpa-onnx-streaming-zipformer-en-2023-06-26 because it heard more words
+ * right on our own Indonesian accented clips (data/own): 38 of 65 against 30
+ * of 65, greedy search, at half the compute. Its chunks are longer (1.28 s
+ * instead of 0.32 s), so live text arrives in bigger steps.
+ */
+export const MODEL_NAME = "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06";
+const REPO = `csukuangfj/${MODEL_NAME}`;
 /** Pinned commit, so every tester gets the exact files we evaluated. */
-const REVISION = "672fbf1b30579d6585301139bb363f42a0ad4a24";
-const CACHE = "spellspeak-models-v1";
+const REVISION = "572aaf4e2e0c603c3fc2a574d096e755a178faa1";
+const CACHE = "spellspeak-models-v2";
 
 export const MODEL_FILES = {
-  encoder: "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
-  decoder: "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
-  joiner: "joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+  encoder: "encoder.onnx",
+  decoder: "decoder.onnx",
+  joiner: "joiner.onnx",
   tokens: "tokens.txt",
+} as const;
+
+/** From the encoder's ONNX metadata (T, decode_chunk_len). */
+export const MODEL_SHAPE = {
+  /** Feature frames the encoder takes per call. */
+  chunkFrames: 141,
+  /** Feature frames the window moves per call. */
+  chunkShift: 128,
+  /** Silence added at the end, so the last word reaches a full chunk. */
+  tailSeconds: 1.0,
 } as const;
 
 export function modelBase(): string {
   const override = import.meta.env.VITE_MODEL_BASE as string | undefined;
   if (override) return override.endsWith("/") ? override : `${override}/`;
-  if (import.meta.env.DEV) return "/local-models/sherpa-onnx-streaming-zipformer-en-2023-06-26/";
+  if (import.meta.env.DEV) return `/local-models/${MODEL_NAME}/`;
   return `https://huggingface.co/${REPO}/resolve/${REVISION}/`;
 }
 

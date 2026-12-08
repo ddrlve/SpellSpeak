@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHAPTERS, type Scroll } from "../src/game/content";
-import { COUNTER_BY_STARS, damageFor, GHOUL_HP, HIT_BY_STARS, PLAYER_HP, RUN_ORDER, runScrolls, scoreTurn, shardsBlocked, summarize, type TurnResult } from "../src/game/run";
+import { damageFor, LEVEL_STEP, PLAYER_HIT_BY_STARS, playerHitFor, GHOUL_HP, HIT_BY_STARS, PLAYER_HP, RUN_ORDER, runScrolls, scoreTurn, shardsBlocked, summarize, type TurnResult } from "../src/game/run";
 import { SHARDS, SPELLS } from "../src/game/spells";
 import { finalAlignment, normalizeWords } from "../src/reading/align";
 
@@ -142,21 +142,30 @@ describe("the ghoul hurts the witch", () => {
   const attack = CHAPTERS[3].scrolls.find((s) => s.spell.id === "stones_crush")!;
   const wall = CHAPTERS[0].scrolls.find((s) => s.spell.id === "stones_wall")!;
 
-  it("strikes back after an attack it survives, harder after a weaker reading", () => {
-    expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP, 100)).toMatchObject({ playerDamage: COUNTER_BY_STARS[2], playerHpAfter: 100 - COUNTER_BY_STARS[2] });
-    expect(scoreTurn(attack, readMissing(attack, 2), GHOUL_HP, 100).playerDamage).toBe(COUNTER_BY_STARS[1]);
-    expect(scoreTurn(attack, readMissing(attack, 5), GHOUL_HP, 100).playerDamage).toBe(COUNTER_BY_STARS[0]);
+  it("strikes back after an attack it survives: -12 / -8 / -5 for 0 / 1 / 2 stars at level 1", () => {
+    expect(PLAYER_HIT_BY_STARS).toEqual([12, 8, 5, 0]);
+    expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP, 100, 1)).toMatchObject({ stars: 2, playerDamage: 5, playerHpAfter: 95 });
+    expect(scoreTurn(attack, readMissing(attack, 2), GHOUL_HP, 100, 1)).toMatchObject({ stars: 1, playerDamage: 8 });
+    expect(scoreTurn(attack, readMissing(attack, 5), GHOUL_HP, 100, 1)).toMatchObject({ stars: 0, playerDamage: 12 });
   });
 
   it("does not strike back when the attack banishes it", () => {
     expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP / 2, 100).playerDamage).toBe(0);
+    expect(scoreTurn(attack, readMissing(attack, 0), GHOUL_HP, 100, 4).playerDamage).toBe(0);
   });
 
-  it("hurts with every shard the shield does not stop", () => {
-    const r = scoreTurn(wall, finalAlignment(normalizeWords(wall.text), "hello"), GHOUL_HP, 100);
-    expect(r.blocked).toBe(0);
-    expect(r.playerDamage).toBeGreaterThan(0);
-    expect(r.playerHpAfter).toBe(100 - r.playerDamage);
+  it("hurts by the stars of a defense reading too, and not at all at 3 stars", () => {
+    const miss = scoreTurn(wall, finalAlignment(normalizeWords(wall.text), "hello"), GHOUL_HP, 100, 1);
+    expect(miss).toMatchObject({ blocked: 0, playerDamage: 12, playerHpAfter: 88 });
+    expect(scoreTurn(wall, finalAlignment(normalizeWords(wall.text), wall.text), GHOUL_HP, 100, 4).playerDamage).toBe(0);
+  });
+
+  it("hits harder at higher levels", () => {
+    for (let stars = 0; stars < 3; stars++)
+      for (let level = 2; level <= 4; level++) expect(playerHitFor(stars, level)).toBeGreaterThanOrEqual(playerHitFor(stars, level - 1));
+    expect(playerHitFor(0, 4)).toBe(Math.round(12 * (1 + 3 * LEVEL_STEP)));
+    expect(playerHitFor(0, 4)).toBeGreaterThan(playerHitFor(0, 1));
+    expect(playerHitFor(3, 4)).toBe(0);
   });
 
   it("never takes the witch below 0", () => {

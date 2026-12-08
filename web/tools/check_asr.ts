@@ -6,20 +6,29 @@
 import { readFileSync } from "node:fs";
 import * as ort from "onnxruntime-web";
 import { Zipformer } from "../src/asr/zipformer";
+import { MODEL_FILES, MODEL_NAME, MODEL_SHAPE } from "../src/asr/models";
 import { readWav } from "../src/asr/wav";
 
 const root = new URL("../../", import.meta.url);
-const dir = new URL("models/sherpa-onnx-streaming-zipformer-en-2023-06-26/", root);
+const dir = new URL(`models/${MODEL_NAME}/`, root);
 const ref = JSON.parse(readFileSync(new URL("fixtures/reference.json", import.meta.url), "utf8"));
 const bytes = (name: string) => new Uint8Array(readFileSync(new URL(name, dir)));
 
 ort.env.wasm.numThreads = 1;
-const model = await Zipformer.create(ort, {
-  encoder: bytes("encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx"),
-  decoder: bytes("decoder-epoch-99-avg-1-chunk-16-left-128.onnx"),
-  joiner: bytes("joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx"),
-  tokens: readFileSync(new URL("tokens.txt", dir), "utf8"),
-});
+if (ref.model !== MODEL_NAME) {
+  console.log(`reference.json was made with ${ref.model}, the web uses ${MODEL_NAME}. Rerun tools/make_reference.py.`);
+  process.exit(1);
+}
+const model = await Zipformer.create(
+  ort,
+  {
+    encoder: bytes(MODEL_FILES.encoder),
+    decoder: bytes(MODEL_FILES.decoder),
+    joiner: bytes(MODEL_FILES.joiner),
+    tokens: readFileSync(new URL(MODEL_FILES.tokens, dir), "utf8"),
+  },
+  MODEL_SHAPE,
+);
 
 let bad = 0;
 for (const f of ref.files as { path: string; text: string }[]) {

@@ -1,21 +1,13 @@
 {
- "note": "Reference output of the Python sherpa-onnx pipeline (backend/jalur_a.py) for checking the browser port. Not an evaluation result.",
+ "note": "Reference output of the Python sherpa-onnx pipeline (web/tools/make_reference.py) for checking the browser port. Not an evaluation result.",
  "files": [
-  {
-   "path": "models/sherpa-onnx-streaming-zipformer-en-2023-06-26/test_wavs/0.wav",
-   "text": "after early nightfall the yellow lamps would light up here and there the squalid quarter of the brothels"
-  },
-  {
-   "path": "models/sherpa-onnx-streaming-zipformer-en-2023-06-26/test_wavs/1.wav",
-   "text": "god as a direct consequence of the sin which man thus punished had given her a lovely child whose place was on that same dishonored bosom to connect her parent for ever with the race and descent of mortals and to be finally a blessed soul in heaven"
-  },
   {
    "path": "data/own/wav/S01_asked_1.wav",
    "text": "us"
   },
   {
    "path": "data/own/wav/S01_bad_1.wav",
-   "text": "man"
+   "text": "but"
   },
   {
    "path": "data/own/wav/S01_bed_1.wav",
@@ -35,7 +27,7 @@
   },
   {
    "path": "data/own/wav/S01_man_1.wav",
-   "text": "man"
+   "text": "men"
   },
   {
    "path": "data/own/wav/S01_men_1.wav",
@@ -3325,5 +3317,6 @@
    -8.34493,
    -8.56125
   ]
- ]
+ ],
+ "model": "sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06"
 }

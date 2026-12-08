@@ -45,12 +45,20 @@ export const HIT_BY_STARS = [0, GHOUL_HP / 3, GHOUL_HP / 2, GHOUL_HP] as const;
 /** The cat witch's HP for the whole run. At 0 the run is lost. */
 export const PLAYER_HP = 100;
 /**
- * HP the ghoul takes from the witch when it survives an attack spell and
- * strikes back, by the stars of that attack. A better reading leaves it weaker.
+ * HP the witch loses on a turn at level 1, by the stars of that reading:
+ * 0, 1, 2, 3 stars. After an attack the ghoul strikes back if it survived
+ * (a 3-star attack banishes it, so it never does); after a defense spell the
+ * shards that got through hit her.
  */
-export const COUNTER_BY_STARS = [20, 15, 10] as const;
-/** HP each ice shard takes when the shield does not stop it. */
-export const SHARD_HIT = 5;
+export const PLAYER_HIT_BY_STARS = [12, 8, 5, 0] as const;
+/** Each level above 1 makes those hits this much harder (0.2 = 20% more per level, rounded). */
+export const LEVEL_STEP = 0.2;
+
+/** HP the witch loses for a reading with this many stars at this level (1 to 4). */
+export function playerHitFor(stars: number, level = 1): number {
+  const base = PLAYER_HIT_BY_STARS[Math.max(0, Math.min(3, stars))];
+  return Math.round(base * (1 + LEVEL_STEP * (Math.max(1, level) - 1)));
+}
 
 export function runScrolls(chapter: Chapter): Scroll[] {
   return RUN_ORDER.map((id) => {
@@ -97,9 +105,10 @@ type TurnScore = Pick<TurnResult, "correct" | "total" | "stars" | "power" | "dam
  * Scores one finished reading. `hp` is the ghoul's HP and `playerHp` the
  * witch's HP before the spell.
  * Attack: the ghoul loses HP by stars; if it is still standing it strikes back.
- * Defense: the shield stops shards by power; every shard that gets through hurts the witch.
+ * Defense: the shield stops shards by power; the shards that get through hurt the witch.
+ * Either way the witch's loss comes from the stars and the level (playerHitFor).
  */
-export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number, playerHp = PLAYER_HP): TurnScore {
+export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number, playerHp = PLAYER_HP, level = 1): TurnScore {
   const total = alignment.words.length;
   const correct = alignment.words.filter((w) => w.status === "correct").length;
   const power = total === 0 ? 0 : correct / total;
@@ -108,7 +117,7 @@ export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number,
   const damage = attack ? damageFor(stars, power) : 0;
   const hpAfter = Math.max(0, hp - damage);
   const blocked = attack ? 0 : shardsBlocked(power);
-  const playerDamage = attack ? (hpAfter > 0 ? COUNTER_BY_STARS[Math.min(stars, 2)] : 0) : (SHARDS - blocked) * SHARD_HIT;
+  const playerDamage = attack && hpAfter === 0 ? 0 : playerHitFor(stars, level);
   return {
     correct,
     total,

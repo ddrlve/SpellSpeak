@@ -3,7 +3,7 @@
  * thread, so the game keeps 60 fps while the model decodes.
  */
 import * as ort from "onnxruntime-web/wasm";
-import { fetchAll, MODEL_FILES } from "./models";
+import { fetchAll, MODEL_FILES, MODEL_SHAPE } from "./models";
 import type { FromWorker, ToWorker } from "./protocol";
 import { Zipformer, type ZipformerStream } from "./zipformer";
 
@@ -25,13 +25,13 @@ async function load(base: string): Promise<void> {
     files.map((f) => base + f),
     (loaded, total) => post({ type: "progress", loaded, total }),
   );
-  model = await Zipformer.create(ort, { encoder, decoder, joiner, tokens: new TextDecoder().decode(tokens) }, {
+  model = await Zipformer.create(ort, { encoder, decoder, joiner, tokens: new TextDecoder().decode(tokens) }, MODEL_SHAPE, {
     executionProviders: ["wasm"],
     graphOptimizationLevel: "all",
   });
-  // Warm up once so the first real chunk is not slow.
+  // Warm up once so the first real chunk is not slow (long enough for one full chunk).
   const warm = model.createStream();
-  await warm.accept(new Float32Array(16000));
+  await warm.accept(new Float32Array(Math.ceil(((MODEL_SHAPE.chunkFrames + 4) / 100) * 16000)));
   post({ type: "ready", threads, loadMs: performance.now() - t0 });
 }
 

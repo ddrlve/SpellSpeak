@@ -1,22 +1,33 @@
 /**
- * Streaming zipformer2 transducer (sherpa-onnx-streaming-zipformer-en-2023-06-26)
- * on onnxruntime, with greedy search. Same ONNX files as backend/jalur_a.py.
+ * Streaming zipformer2 transducer (sherpa-onnx export) on onnxruntime, with
+ * greedy search. The model in use is set in models.ts.
  *
- * Chunking follows sherpa-onnx: the encoder takes T = 45 feature frames and the
- * window moves by decode_chunk_len = 32 frames. A chunk is decoded only when
- * more than T frames are ready. Every encoder state starts at zero.
+ * Chunking follows sherpa-onnx: the encoder takes T feature frames and the
+ * window moves by decode_chunk_len frames (both from the model's metadata,
+ * passed in as ModelShape). A chunk is decoded only when more than T frames
+ * are ready. Every encoder state starts at zero.
  * Checked against the Python pipeline with `npm run check:asr`.
  */
 import type * as Ort from "onnxruntime-web";
 import { NUM_BINS, OnlineFbank, SAMPLE_RATE } from "./fbank";
 
-const T = 45;
-const CHUNK_SHIFT = 32;
 const BLANK = 0;
 const UNK = 2;
 const CONTEXT = 2;
 /** Encoder output frames are 40 ms apart (feature shift 10 ms, subsampling 4). */
 export const FRAME_SECONDS = 0.04;
+
+export interface ModelShape {
+  /** T: feature frames per encoder call. */
+  chunkFrames: number;
+  /** decode_chunk_len: feature frames the window moves per call. */
+  chunkShift: number;
+  /** Silence added by finish(), so the last word reaches a full chunk. */
+  tailSeconds: number;
+}
+
+/** sherpa-onnx-streaming-zipformer-en-2023-06-26, the model used before. */
+export const LIBRISPEECH_SHAPE: ModelShape = { chunkFrames: 45, chunkShift: 32, tailSeconds: 0.3 };
 
 export interface ModelBytes {
   encoder: Uint8Array;
@@ -41,6 +52,7 @@ export class Zipformer {
   private readonly decoder: Ort.InferenceSession;
   private readonly joiner: Ort.InferenceSession;
   private readonly pieces: string[];
+  readonly shape: ModelShape;
 
   private constructor(
     ort: OrtModule,
@@ -48,15 +60,17 @@ export class Zipformer {
     decoder: Ort.InferenceSession,
     joiner: Ort.InferenceSession,
     pieces: string[],
+    shape: ModelShape,
   ) {
     this.ort = ort;
+    this.shape = shape;
     this.encoder = encoder;
     this.decoder = decoder;
     this.joiner = joiner;
     this.pieces = pieces;
   }
 
-  static async create(ort: OrtModule, m: ModelBytes, opts: Ort.InferenceSession.SessionOptions = {}): Promise<Zipformer> {
+  static async create(ort: OrtModule, m: ModelBytes, shape: ModelShape, opts: Ort.InferenceSession.SessionOptions = {}): Promise<Zipformer> {
     const [encoder, decoder, joiner] = await Promise.all([
       ort.InferenceSession.create(m.encoder, opts),
       ort.InferenceSession.create(m.decoder, opts),
@@ -67,7 +81,7 @@ export class Zipformer {
       const cut = line.lastIndexOf(" ");
       if (cut > 0) pieces[Number(line.slice(cut + 1))] = line.slice(0, cut);
     }
-    return new Zipformer(ort, encoder, decoder, joiner, pieces);
+    return new Zipformer(ort, encoder, decoder, joiner, pieces, shape);
   }
 
   createStream(): ZipformerStream {
@@ -91,7 +105,7 @@ export class Zipformer {
 
   /** @internal */
   async runEncoder(x: Float32Array, states: Record<string, Ort.Tensor>) {
-    const feeds = { ...states, x: new this.ort.Tensor("float32", x, [1, T, NUM_BINS]) };
+    const feeds = { ...states, x: new this.ort.Tensor("float32", x, [1, this.shape.chunkFrames, NUM_BINS]) };
     const out = await this.encoder.run(feeds);
     const next: Record<string, Ort.Tensor> = {};
     for (const name of Object.keys(states)) next[name] = out[`new_${name}`];
@@ -144,11 +158,11 @@ export class ZipformerStream {
     return this.schedule();
   }
 
-  /** Flush with 0.3 s of silence, like backend/jalur_a.py, and decode the rest. */
+  /** Flush with the model's tail of silence and decode the rest. */
   finish(): Promise<AsrResult> {
     if (!this.finished) {
       this.finished = true;
-      this.fbank.acceptWaveform(new Float32Array(Math.round(0.3 * SAMPLE_RATE)));
+      this.fbank.acceptWaveform(new Float32Array(Math.round(this.model.shape.tailSeconds * SAMPLE_RATE)));
       this.fbank.inputFinished();
     }
     return this.schedule();
@@ -172,12 +186,13 @@ export class ZipformerStream {
 
   private async decodeReady(): Promise<void> {
     if (!this.decoderOut) this.decoderOut = await this.model.runDecoder(this.context);
+    const { chunkFrames: T, chunkShift } = this.model.shape;
     while (this.processed + T < this.fbank.numFramesReady) {
       const x = new Float32Array(T * NUM_BINS);
       for (let i = 0; i < T; i++) x.set(this.fbank.getFrame(this.processed + i), i * NUM_BINS);
       const { encoderOut, states } = await this.model.runEncoder(x, this.states);
       this.states = states;
-      this.processed += CHUNK_SHIFT;
+      this.processed += chunkShift;
       await this.greedy(encoderOut);
     }
   }

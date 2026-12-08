@@ -522,6 +522,17 @@ export class Stage {
     return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
   }
 
+  private readonly catPoint = new THREE.Vector3();
+
+  /** Screen point (CSS px) just above the cat witch's hat, for UI that floats over her. */
+  catAnchor(): { x: number; y: number } {
+    const c = this.cat;
+    const p = this.catPoint.copy(c.root.position);
+    p.y += c.height * c.root.scale.y * 0.95;
+    p.project(this.camera);
+    return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
+  }
+
   /** Attack pose with a lunge; relaxes by itself after a moment. */
   private strike(): void {
     const cat = this.cat;

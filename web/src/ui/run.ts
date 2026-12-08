@@ -109,8 +109,22 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const meBar = h("span.hp", { role: "meter", "aria-label": "Nyawamu", "aria-valuemin": "0", "aria-valuemax": String(PLAYER_HP) }, meTrail, meFill);
   const meNum = h("span.me-num");
   const meHp = h("div.foe-hp.me-hp", {}, h("img.me-heart", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }), h("span", {}, "Kamu"), meBar, meNum);
-  const meHit = h("span.me-hit", { "aria-hidden": "true" });
-  meHp.append(meHit);
+
+  /** A heart with the HP lost rises from the cat witch and fades. */
+  const floatHurt = (lost: number) => {
+    const a = app.stage.catAnchor();
+    const el = h(
+      "div.cat-hurt",
+      { role: "status", "aria-label": `Nyawamu berkurang ${lost}` },
+      h("img", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }),
+      `-${lost}`,
+    );
+    el.style.left = `${Math.round(a.x)}px`;
+    el.style.top = `${Math.round(a.y)}px`;
+    hurtLayer.append(el);
+    el.addEventListener("animationend", () => el.remove());
+  };
+  const hurtLayer = h("div.hurt-layer", { "aria-live": "polite" });
 
   const setPlayerHp = (value: number, lost = 0) => {
     const f = value / PLAYER_HP;
@@ -119,10 +133,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     meNum.textContent = `${value}/${PLAYER_HP}`;
     meHp.dataset.low = String(f > 0 && f <= 0.3);
     if (lost > 0) {
-      meHit.textContent = `-${lost}`;
-      meHit.classList.remove("show");
-      void meHit.offsetWidth;
-      meHit.classList.add("show");
+      floatHurt(lost);
       meHp.classList.remove("hurt");
       void meHp.offsetWidth;
       meHp.classList.add("hurt");
@@ -152,7 +163,6 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       stars(r.stars),
       h("p.pop-title", {}, popTitle(r)),
       h("p.pop-sub", {}, `${r.correct} dari ${r.total} kata jelas`),
-      r.playerDamage > 0 ? h("p.pop-hurt", {}, `Nyawamu -${r.playerDamage}`) : null,
       weak.length ? h("p.pop-weak", { lang: "en" }, ...weak.map((w) => h("span", {}, w))) : null,
     );
     pop.classList.remove("show");
@@ -354,7 +364,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       scroll: s,
       alignment: a,
       heard: o.final.text,
-      ...scoreTurn(s, a, hp, playerHp),
+      ...scoreTurn(s, a, hp, playerHp, chapter.level),
       lags: o.lags,
       audioSeconds: o.final.audioSeconds,
       computeMs: o.final.computeMs,
@@ -696,6 +706,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       h("header.topbar", {}, pauseBtn, where, muteButton()),
       foe,
       meHp,
+      hurtLayer,
       parchment,
     ),
   );
