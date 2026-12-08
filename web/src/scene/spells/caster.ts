@@ -9,7 +9,7 @@
  */
 import gsap from "gsap";
 import * as THREE from "three";
-import { FIZZLE, SHARDS, type Spell } from "../../game/spells";
+import { FIZZLE, SHARDS, shardsBlocked, type Spell } from "../../game/spells";
 import { ATTACKS } from "./attack";
 import { DEFENSES, type Shield } from "./defense";
 import { ELEMENT_COLOR, glowSprite, ICE, iceShard, rand, WHITE } from "./kit";
@@ -157,7 +157,7 @@ export class Caster {
     gsap.timeline().to(g, { lean: 0.18, squash: 0.1, duration: 0.25, ease: "power2.out" }).to(g, { lean: -0.12, squash: -0.06, duration: 0.12 }).to(g, { lean: 0, squash: 0, duration: 0.5, ease: "elastic.out(1, 0.4)" });
     gsap.to(g, { glow: 0, duration: 0.8 });
     await this.fx.wait(0.3);
-    const blocked = power < FIZZLE || !shield ? 0 : Math.round(power * SHARDS);
+    const blocked = !shield ? 0 : shardsBlocked(power);
     const order = shards.map((_, i) => i).sort(() => Math.random() - 0.5);
     const stopped = new Set(order.slice(0, blocked));
     const flights = shards.map(async (s, i) => {

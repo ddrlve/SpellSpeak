@@ -668,6 +668,24 @@ export class Stage {
     gsap.delayedCall(0.9, () => this.ghoulRetreat());
   }
 
+  /** The ghoul survived: it lunges at the cat witch and hurts her, then goes back. */
+  ghoulAttack(): void {
+    const g = this.ghoul;
+    if (!g) return;
+    this.ghoulStop();
+    gsap.killTweensOf(g, "lift,squash,lean");
+    gsap.killTweensOf(g.root.position);
+    gsap
+      .timeline()
+      .to(g.root.position, { x: this.cat.root.position.x + 1.7, duration: this.reduced ? 0 : 0.35, ease: "power3.in" })
+      .call(() => {
+        gsap.fromTo(this.cat, { lean: 0.28, squash: 0.16 }, { lean: 0, squash: 0, duration: 0.9, ease: "elastic.out(1, 0.35)" });
+        this.particles.burst(this.cat.pointAt(0.6, 0.6), AMBER, 14, 1.8, 0.17);
+        this.shake(0.1);
+      })
+      .to(g.root.position, { x: this.ghoulHome.x, duration: this.reduced ? 0 : 0.55, ease: "power2.out" }, "+=0.15");
+  }
+
   /** The ghoul is weakened but stays; practise the amber words to finish it. */
   ghoulHolds(): void {
     const g = this.ghoul;

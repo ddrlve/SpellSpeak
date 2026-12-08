@@ -52,7 +52,7 @@ function popTitle(r: TurnResult): string {
   }
   if (r.damage === 0) return "Mantranya padam";
   if (r.hpAfter === 0) return r.stars === 3 ? "Sempurna! Hantu lenyap" : "Hantu lenyap!";
-  return ["Kena sedikit", "Hantu melemah", "Kena telak!", "Sempurna!"][r.stars];
+  return ["Hantu menyerangmu!", "Hantu membalas!", "Hampir! Hantu membalas", "Sempurna!"][r.stars];
 }
 
 export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
@@ -374,8 +374,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     }
     if (r.blocked === SHARDS) sfx.win();
     if (s.spell.kind === "attack") {
-      if (r.stars < 2) app.stage.missWord();
-      app.stage.ghoulHolds();
+      if (r.stars < 3) app.stage.ghoulAttack();
+      else app.stage.ghoulHolds();
     }
     await wait(POP_MS);
   };
