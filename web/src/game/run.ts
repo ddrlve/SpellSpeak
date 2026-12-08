@@ -6,9 +6,11 @@
  */
 import { percentile, type EndReason } from "./listen";
 import type { Chapter, Scroll } from "./content";
-import { FIZZLE, SHARDS, type SpellId } from "./spells";
+import { FIZZLE, SHARDS, shardsBlocked, type SpellId } from "./spells";
 import { starsFor } from "./progress";
 import type { FinalAlignment, WordResult } from "../reading/align";
+
+export { shardsBlocked };
 
 /**
  * Spell order inside a run. The ghoul strikes back every third turn, so a
@@ -33,8 +35,10 @@ export const RUN_ORDER: SpellId[] = [
 ];
 
 export const GHOUL_HP = 75;
-/** Damage of an attack spell read fully clear. With GHOUL_HP 75, any attack read at least 75% clear (2 stars) banishes a ghoul in one hit. */
+/** Damage of an attack spell read fully clear. Only such a reading (3 stars) can banish a ghoul. */
 export const FULL_HIT = 100;
+/** A weaker attack hurts the ghoul but always leaves it at least this much HP. */
+export const MIN_HP = 10;
 
 export function runScrolls(chapter: Chapter): Scroll[] {
   return RUN_ORDER.map((id) => {
@@ -47,11 +51,6 @@ export function runScrolls(chapter: Chapter): Scroll[] {
 /** HP an attack takes, from the share of words read clearly. A fizzled spell does nothing. */
 export function damageFor(power: number): number {
   return power < FIZZLE ? 0 : Math.round(FULL_HIT * power);
-}
-
-/** Shards a defense spell stops; the same rule the shield animation uses. */
-export function shardsBlocked(power: number): number {
-  return power < FIZZLE ? 0 : Math.round(power * SHARDS);
 }
 
 /** One spell read inside a run. */
@@ -90,7 +89,7 @@ export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number)
     power,
     damage,
     blocked: attack ? 0 : shardsBlocked(power),
-    hpAfter: Math.max(0, hp - damage),
+    hpAfter: Math.max(power === 1 ? 0 : MIN_HP, hp - damage),
   };
 }
 

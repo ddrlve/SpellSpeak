@@ -25,13 +25,13 @@ const HEADLINES = {
   attack: [
     "Mantranya padam. Baca pelan-pelan, satu kata satu kata.",
     "Hantu melemah. Sedikit lagi!",
-    "Hantu lenyap!",
+    "Hampir! Hantu masih berdiri dan membalas.",
     "Sempurna! Hantu lenyap jadi cahaya.",
   ],
   defense: [
     "Perisainya belum jadi. Baca pelan-pelan, satu kata satu kata.",
     "Sebagian es tembus. Sedikit lagi!",
-    "Perisaimu menahan serangan, hantu kabur!",
+    "Hampir! Sedikit es tembus, hantu membalas.",
     "Sempurna! Tidak ada es yang tembus.",
   ],
 };
@@ -215,7 +215,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     const n = starsFor(correct, ref.length);
     const wasChallenge = challenge;
     const limit = CHALLENGE_SECONDS(ref.length);
-    const beatClock = wasChallenge && n >= 2 && seconds <= limit + 0.6;
+    const beatClock = wasChallenge && n === 3 && seconds <= limit + 0.6;
     const before = storyBefore(CHAPTERS.indexOf(chapter));
     const wasDone = before.cleared;
     progress.record(
@@ -270,17 +270,16 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     void app.stage.releaseSpell(correct / ref.length).then(() => {
       window.clearTimeout(fallback);
       if (!alive) return;
-      window.setTimeout(reveal, n >= 2 && !(wasChallenge && !beatClock) ? 700 : 350);
+      window.setTimeout(reveal, n === 3 && !(wasChallenge && !beatClock) ? 700 : 350);
       if (wasChallenge && !beatClock) app.stage.ghoulBump();
-      else if (n >= 2) {
+      else if (n === 3) {
         sfx.win();
         void app.stage.banishGhoul().then(() => {
           if (!alive) return;
           app.stage.celebrate();
         });
       } else {
-        if (missed) app.stage.missWord();
-        app.stage.ghoulHolds();
+        app.stage.ghoulAttack();
       }
     });
 

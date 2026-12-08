@@ -97,9 +97,19 @@ describe("a whole run", () => {
   });
 });
 
-describe("one ghoul per good attack", () => {
-  it("a 2-star attack (75% clear) banishes a fresh ghoul, a 1-star one does not", () => {
-    expect(damageFor(0.75)).toBeGreaterThanOrEqual(GHOUL_HP);
-    expect(damageFor(0.5)).toBeLessThan(GHOUL_HP);
+describe("only a 3-star reading wins", () => {
+  it("keeps the ghoul alive below 3 stars, even after repeated hits", () => {
+    const attack = CHAPTERS[0].scrolls.find((s) => s.spell.kind === "attack")!;
+    const words = normalizeWords(attack.text);
+    const a = finalAlignment(words, words.slice(1).join(" "));
+    const first = scoreTurn(attack, a, GHOUL_HP);
+    expect(first.stars).toBeLessThan(3);
+    expect(first.hpAfter).toBeGreaterThan(0);
+    expect(scoreTurn(attack, a, first.hpAfter).hpAfter).toBeGreaterThan(0);
+  });
+
+  it("lets at least one shard through unless the reading is fully clear", () => {
+    expect(shardsBlocked(0.95)).toBe(SHARDS - 1);
+    expect(shardsBlocked(1)).toBe(SHARDS);
   });
 });
