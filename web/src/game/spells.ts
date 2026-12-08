@@ -37,6 +37,11 @@ export interface Spell {
 
 export const LEVELS = 4;
 
+/** Below this share of clear words a spell fizzles: no damage, no shield. Design rule. */
+export const FIZZLE = 0.25;
+/** Ice shards the ghoul throws at a defense spell. Design rule. */
+export const SHARDS = 5;
+
 export const SPELLS: Spell[] = [
   {
     id: "fire_burn",
@@ -156,4 +161,10 @@ export const KIND_LABEL: Record<SpellKind, string> = { attack: "Serang", defense
 
 export function spellById(id: SpellId): Spell {
   return SPELLS.find((s) => s.id === id)!;
+}
+
+/** Shards a defense spell stops. Only a fully clear reading stops all of them. */
+export function shardsBlocked(power: number): number {
+  if (power < FIZZLE) return 0;
+  return power === 1 ? SHARDS : Math.min(SHARDS - 1, Math.round(power * SHARDS));
 }

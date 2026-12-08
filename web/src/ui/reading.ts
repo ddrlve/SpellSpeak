@@ -14,6 +14,7 @@ import { sfx } from "../game/sfx";
 import { KIND_LABEL } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment, type WordResult } from "../reading/align";
 import { followArea } from "./area";
+import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, h, icon } from "./dom";
 import { mapScreen, stars } from "./map";
 import { openPractice } from "./practice";
@@ -24,23 +25,24 @@ const HEADLINES = {
   attack: [
     "Mantranya padam. Baca pelan-pelan, satu kata satu kata.",
     "Hantu melemah. Sedikit lagi!",
-    "Hantu lenyap!",
+    "Hampir! Hantu masih berdiri dan membalas.",
     "Sempurna! Hantu lenyap jadi cahaya.",
   ],
   defense: [
     "Perisainya belum jadi. Baca pelan-pelan, satu kata satu kata.",
     "Sebagian es tembus. Sedikit lagi!",
-    "Perisaimu menahan serangan, hantu kabur!",
+    "Hampir! Sedikit es tembus, hantu membalas.",
     "Sempurna! Tidak ada es yang tembus.",
   ],
 };
 
 /** Game design rules, not measurements. */
-const TURN_SECONDS = (words: number) => 6 + words * 1.4;
+export const TURN_SECONDS = (words: number) => 6 + words * 1.4;
 const CHALLENGE_SECONDS = (words: number) => 2.5 + words * 0.55;
 const STUCK_MS = 4000;
 
 export function readingScreen(root: HTMLElement, scrollId: string): () => void {
+  let removeReveal: (() => void) | null = null;
   const found = findScroll(scrollId)!;
   const { chapter, scroll, index } = found;
   const spell = scroll.spell;
@@ -213,8 +215,9 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     const n = starsFor(correct, ref.length);
     const wasChallenge = challenge;
     const limit = CHALLENGE_SECONDS(ref.length);
-    const beatClock = wasChallenge && n >= 2 && seconds <= limit + 0.6;
-    const wasDone = chapter.scrolls.every((s) => progress.stars(s.id) > 0);
+    const beatClock = wasChallenge && n === 3 && seconds <= limit + 0.6;
+    const before = storyBefore(CHAPTERS.indexOf(chapter));
+    const wasDone = before.cleared;
     progress.record(
       {
         at: new Date().toISOString(),
@@ -238,7 +241,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       wasChallenge ? null : n,
     );
     if (beatClock) progress.addBolt(scroll.id);
-    const nowDone = chapter.scrolls.every((s) => progress.stars(s.id) > 0);
+    const nowDone = progress.chapterCleared(CHAPTERS.indexOf(chapter));
 
     spans.forEach((s, i) => {
       const w = a.words[i];
@@ -254,29 +257,29 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
 
     // The spell plays first, at the strength the reading earned; then the ghoul reacts.
     let revealed = false;
+    let afterReveal: (() => void) | null = null;
     const reveal = () => {
       if (revealed || !alive) return;
       revealed = true;
       state = "result";
       result.hidden = false;
       setAction();
+      afterReveal?.();
     };
     const fallback = window.setTimeout(reveal, 6000);
     void app.stage.releaseSpell(correct / ref.length).then(() => {
       window.clearTimeout(fallback);
       if (!alive) return;
-      window.setTimeout(reveal, n >= 2 && !(wasChallenge && !beatClock) ? 700 : 350);
+      window.setTimeout(reveal, n === 3 && !(wasChallenge && !beatClock) ? 700 : 350);
       if (wasChallenge && !beatClock) app.stage.ghoulBump();
-      else if (n >= 2) {
+      else if (n === 3) {
         sfx.win();
         void app.stage.banishGhoul().then(() => {
           if (!alive) return;
-          if (!wasDone && nowDone && chapter.friend !== "none") void app.stage.freeFriend(chapter.friend);
-          else app.stage.celebrate();
+          app.stage.celebrate();
         });
       } else {
-        if (missed) app.stage.missWord();
-        app.stage.ghoulHolds();
+        app.stage.ghoulAttack();
       }
     });
 
@@ -292,9 +295,13 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     );
     const notes = weakIdx.slice(0, 3).map((i) => h("li", {}, explain(a.words[i], practiceFor(i))));
 
-    const next = chapter.scrolls[index + 1];
+    // Practice mode: the next spell that is open for perfecting.
+    const next = chapter.scrolls.slice(index + 1).find((s) => progress.canPractice(chapter.id, s.id));
     const chapterIndex = CHAPTERS.indexOf(chapter);
-    const freed = !wasChallenge && !wasDone && nowDone && chapter.friend !== "none";
+    const nextLevel = CHAPTERS[chapterIndex + 1];
+    const nextReady = !wasDone && nowDone && nextLevel !== undefined && progress.readyToOpen(chapterIndex + 1);
+    if (!wasChallenge && storyDue(chapterIndex, before))
+      afterReveal = () => void playStory(root.querySelector("section.reading") ?? root, chapterIndex, before, (r) => (removeReveal = r));
     const title = wasChallenge
       ? beatClock
         ? "Kilat! Kamu lebih cepat dari hantu."
@@ -311,7 +318,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     hint.textContent = "";
     result.append(
       h("div.result-head", {}, wasChallenge && beatClock ? h("span.bolt-badge", {}, icon("bolt")) : stars(n), h("div", {}, h("p.result-title", {}, title), h("p.result-sub", {}, sub))),
-      ...(freed ? [h("p.freed", {}, chapter.friend === "bunny" ? "Kamu membebaskan Kelinci!" : "Kamu membebaskan Rubah!")] : []),
+      ...(nextReady ? [h("p.unlock.ready", {}, icon("lock"), `Bintang cukup! Level ${nextLevel.level} siap dibuka di peta.`)] : []),
       ...(chips.length ? [h("div.practice-row", {}, h("span.practice-label", {}, weakIdx.length ? "Latih kata kuning:" : "Latihan bunyi:"), ...chips)] : []),
       h(
         "div.result-actions",
@@ -384,6 +391,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
   if (app.replay) hint.textContent = "Mode replay: suara diambil dari file WAV, bukan mikrofon.";
 
   return () => {
+    removeReveal?.();
     alive = false;
     turn?.cancel();
     if (challengeTimer !== null) window.clearTimeout(challengeTimer);
@@ -397,7 +405,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
 }
 
 /** One plain sentence about a word that was not clear, for the result list. */
-function explain(w: WordResult, p: PracticeWord): HTMLElement {
+export function explain(w: WordResult, p: PracticeWord): HTMLElement {
   const sound = p.sound ? SOUNDS[p.sound] : null;
   const name = h("b", { lang: "en" }, p.display ?? w.word);
   if (w.status === "missed") return h("span", {}, name, h("small", {}, "belum terdengar"));
@@ -412,7 +420,7 @@ function explain(w: WordResult, p: PracticeWord): HTMLElement {
   );
 }
 
-function muteButton(): HTMLButtonElement {
+export function muteButton(): HTMLButtonElement {
   const b = h("button.btn.btn-ghost", { type: "button" });
   const paint = () => {
     clear(b);
