@@ -2862,10 +2862,15 @@ dialog h2 {
   opacity: 0.85;
   min-width: 4.2em;
 }
+/* Full-screen layer for the floating "-N" hearts: it must never take clicks or scrolls
+   (the #ui rule that turns clicks back on would otherwise win and block the result card). */
+#ui .screen .hurt-layer,
+#ui .screen .hurt-layer * {
+  pointer-events: none;
+}
 .hurt-layer {
   position: absolute;
   inset: 0;
-  pointer-events: none;
   z-index: 3;
 }
 .cat-hurt {
