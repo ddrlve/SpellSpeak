@@ -28,7 +28,7 @@ Two outputs must both work: a correct real-time transcript (Jalur A) and a phone
 | P3 Jalur B real | Real phoneme output into `per.py` inside server.py, separate process | End-to-end on a WAV file |
 | P4 Jalur A real | Streaming ASR from WAV and mic, partial messages | WER computed on own data |
 | P5 VAD endpoint | Silero VAD + hesitation + timeout | Endpoint never uses ASR text (assert in test) |
-| P6 Game loop | Godot flow in docs/GAME_DESIGN.md, real backend | Playable round |
+| P6 Game loop | Web game in `web/` (see `web/README.md`); the first Godot version was removed | Playable round |
 | P7 Experiments | Notebooks NB01 to NB04: PER, WER, latency p50/p95, RTF, noise 20/10/5 dB | JSON results with machine info |
 | P8 User testing | 5+ real testers, SUS, interview | Data linked to P7 results |
 | P9 Report | Chapters 1 to 8, AI Usage Log | Every number traces to a results file |
@@ -48,7 +48,7 @@ Numbers live only in `results/*.json`. Do not copy them here.
 - Jalur A real: `backend/jalur_a.py`, sherpa onnx streaming zipformer, partial text while the player speaks.
 - Jalur B real: `backend/jalur_b.py`, wav2vec2 phonemes in a worker process, scored with `per.py`. `server.py` no longer sends mock unless started with `--mock`.
 - End to end checked with `python server.py --replay <wav>` (test mode that plays a WAV instead of the mic). Live mic play by Dian: [TO FILL].
-- Godot game rebuilt from the moodboard: title, 3 stages, bosses, souls, ending, per stage summary, attempt log. See `godot/README.md`.
+- Godot game rebuilt from the moodboard: title, 3 stages, bosses, souls, ending, per stage summary, attempt log. That Godot version was removed on 2026-12-10; the game is now `web/`.
 - Open finding to check in NB01: the phoneme model sometimes uses symbols that differ from the espeak en-us targets (for example `r` vs `ɹ`, `iː` vs `i`). This can raise PER for speech that sounds close. Decide on a documented normalization before using PER in the report.
 - Play test feedback (Dian, 2026-12-01): too many unfair looking fizzles. Fixed: score on the best matching span, focus sound rule, Words and Sounds lines with an explanation, Listen button (espeak-ng), Close pushback, word swap after 3 misses, stage order by difficulty, quiet mic hint.
 - Trust test ready: `backend/label_clips.py` (blind human labels) and `backend/trust_eval.py` (model vs humans, three variants). Needs labels from at least 2 people. See docs/TRUST_TEST.md. Decision rules must be written there before running.

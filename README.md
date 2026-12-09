@@ -4,217 +4,149 @@
 
 # SpellSpeak
 
-SpellSpeak is a pronunciation trainer for people learning to speak English, played as a wizard game.
-You defeat monsters by saying spell words out loud. The game listens while you speak and tells you which
-sound was off, for example `/θ/` in _think_ heard as `/t/`, with a short tip on how to fix it.
+SpellSpeak is a pronunciation trainer for people learning to speak English, played as a wizard game in the browser.
+You are a cat witch. You read spells out loud, the game listens while you speak, and every word it hears clearly
+makes your spell stronger against the ghouls.
 
-Everything runs on your own laptop. No audio leaves the machine, no cloud speech or LLM API is used.
+**Play: [spell-speak.vercel.app](https://spell-speak.vercel.app/)** (Chrome or Edge, laptop or phone, a microphone is needed)
+
+All speech recognition runs on your own device, inside the browser. No audio leaves the device and no cloud speech or LLM API is used.
+Vercel only serves the static page; the model weights are downloaded from Hugging Face once and kept in the browser cache.
 
 Course project for COMP6822001 Speech Recognition (BINUS).
+
+## How to play
+
+1. Open the link, allow the microphone and wait until the model has loaded.
+2. Pick a level on the map and press **Mainkan level**. A level is one run of 14 spells against a line of ghouls, with no button in between.
+3. Read the spell on the parchment out loud. Each word lights up as soon as it is heard. The mic opens by itself for every spell.
+4. The spell is released with the share of words read clearly as its power.
+   - **Attack spells** (10) take HP from the ghoul. Three stars banish it at once.
+   - **Defense spells** (4) raise a shield against the ghoul's ice shards.
+   - You have HP for the whole run. Weak readings let the ghoul hurt you; at 0 HP the run is lost.
+5. After the last spell you get stars, the words to practise and the technical numbers of the run.
+
+More to do:
+
+- **Sempurnakan mantra**: after a level was played once, every spell on the map is a card. Tap it to turn it over and see the sentence, then practise that spell alone.
+- **Latih kata**: practise one word with an easy respelling, a mouth hint and an example voice.
+- **Tantangan Kilat**: a timed version of a spell you already read well.
+- **Transcript**: the small icon in the corner of the parchment shows the full live transcript, and hides it again.
+- **Friends**: clearing levels frees a bunny and a fox who stay by your side.
+
+### Levels
+
+All 4 levels use the same 14 spells with the same effects. Each level makes the incantations longer and the words rarer.
+You need enough stars in a level to open the next one (14, 21 and 28 stars for levels 2, 3 and 4).
+
+| Level | Name | What changes |
+| --- | --- | --- |
+| 1 | Hutan Bisik | Short spells, three to four words |
+| 2 | Lembah Angin | Same effects, longer spells |
+| 3 | Menara Bulan | Rarer words such as scorch, fracture, boulders |
+| 4 | Gua Gema | The longest spells and the hardest words |
 
 ## Why
 
 Many people learning to speak English swap sounds that their native language does not have:
 `/θ/` and `/ð/` (_think_, _this_), `/v/` vs `/f/` (_very_, _ferry_), `/æ/` vs `/ɛ/` (_bad_, _bed_),
-and final consonant clusters (_asked_, _months_). A normal speech recognizer often guesses the right word anyway,
-so it hides these mistakes. SpellSpeak scores the sounds, not the word.
-
-## One round of the game
-
-1. The game shows a spell word, for example **think** `/θɪŋk/`. The game picks the word, not the AI.
-2. You press **Cast** and speak. The microphone streams audio the whole time.
-3. **Live transcript** (Jalur A): what you say appears on screen while you talk. It is display only.
-4. **Endpoint**: voice activity detection notices you stopped speaking. The transcript never decides this.
-5. **Phoneme check** (Jalur B): the whole utterance is turned into phonemes, with no hint about the target word.
-6. `per.py` aligns target and heard phonemes and counts substitutions, deletions, and insertions (PER).
-7. Runes light up per sound: green match, orange substituted, red missing or extra. Few mistakes, the monster loses HP.
+and final consonant clusters (_asked_, _months_). SpellSpeak makes reading aloud a game, shows right away which
+words were not heard clearly, and gives short tips for the hard sounds.
 
 ## How it works
 
-### The idea in plain words
+The code and docs use two Indonesian words: **Jalur** means "track" or "lane".
 
-A **phoneme** is one speech sound. The word _think_ has four: `θ`, `ɪ`, `ŋ`, `k`.
-If you say "tink", you made `t` instead of `θ`. A normal speech-to-text app would still print a word close
-enough to _think_ and call it fine. SpellSpeak does not care about the word. It checks the four sounds one by one.
-
-Three helpers listen to you, and each has one job:
-
-| Helper | Plain job | Does it affect your score? |
+| Part | What it does | Where it runs |
 | --- | --- | --- |
-| **Live captioner** | Shows the words on screen while you talk, like subtitles. | No. Display only. |
-| **Silence detector** | Notices when you stopped talking, so the game knows your try is over. | It only decides _when_ to score. |
-| **Sound judge** | Writes down the sounds it heard in your whole try, with no hint about the right answer. | Yes. This is the score. |
-
-The game already knows which sounds the word should have. It lines up "should have" against "heard"
-and counts the differences. That count, divided by the number of expected sounds, is the
-**Phoneme Error Rate (PER)**. Example: expected `θ ɪ ŋ k`, heard `t ɪ ŋ k`, one wrong sound out of four, PER 0.25.
-
-The captioner never decides the end of your try or your score. This keeps the score honest: a lucky word guess cannot hide a wrong sound.
-
-### Data flows
+| Jalur A, live transcript | Streaming zipformer ASR (sherpa-onnx model, Kroko 2025-08-06) on onnxruntime-web. Writes the transcript while you speak | In the browser (`web/src/asr/`) |
+| Word alignment | Lines up the transcript with the spell, lights words, computes WER and stars | In the browser (`web/src/reading/`) |
+| End of a turn | Every word heard, or silence from the decoder, or the time limit, or the button | In the browser (`web/src/game/listen.ts`) |
+| Jalur B, sound judge | `facebook/wav2vec2-lv-60-espeak-cv-ft` writes the phonemes of the whole utterance; `per.py` compares them with the expected phonemes (PER) | Python backend and Kaggle notebooks. Not in the browser yet |
+| Game | Screens in the DOM, 2.5D scene with three.js and GSAP, sounds made with Web Audio | In the browser (`web/src/ui/`, `web/src/scene/`) |
 
 ```mermaid
 flowchart LR
-  You(["You speak"]) --> Cap["Live captioner<br/>words on screen"]
-  You --> Sil["Silence detector<br/>did they finish?"]
-  Sil -- "finished" --> Judge["Sound judge<br/>sounds you made"]
-  Word(["Game's word"]) --> Exp["Expected sounds"]
-  Judge --> Cmp["Compare sounds<br/>count mistakes"]
-  Exp --> Cmp
-  Cap --> Screen["Game screen"]
-  Cmp --> Screen
+  Mic(["You read the spell"]) --> ASR["Jalur A<br/>streaming ASR in the browser"]
+  ASR --> Live["Words light up<br/>while you speak"]
+  ASR --> Align["Align with the spell<br/>WER and stars"]
+  Spell(["Spell text"]) --> Align
+  Align --> Game["Spell power, ghoul HP,<br/>words to practise"]
 ```
 
-How to read it, using the word _think_ and a player who says "tink":
+The **Phoneme Error Rate** that Jalur B reports is `PER = (S + D + I) / N`: substituted, deleted and inserted phonemes
+over the number of expected phonemes. It checks sounds, not words, so a lucky word guess cannot hide a wrong sound.
+Bringing Jalur B into the browser is still open (see [docs/ROADMAP.md](docs/ROADMAP.md)).
 
-| Box | What happens | Example |
-| --- | --- | --- |
-| You speak | The microphone streams your voice the whole time. | You say "tink". |
-| Live captioner | Subtitles appear while you talk. They go to the screen only, never to the score. | Screen shows `tink`. |
-| Silence detector | Waits for you to stop talking. Short pauses are allowed, and a timeout ends a try that never stops. | You go quiet, so the try ends. |
-| Sound judge | Listens to the whole try once and writes down the sounds, with no hint about the right word. | Heard `t ɪ ŋ k`. |
-| Game's word | The game picked the word, not the AI. | `think` |
-| Expected sounds | The sounds the picked word should have. | `θ ɪ ŋ k` |
-| Compare sounds | Lines up expected against heard and counts the mistakes. | 1 wrong of 4, PER 0.25. |
-| Game screen | Runes light up per sound and the monster loses HP if the mistakes are few. | `θ→t` orange, `ɪ ŋ k` green. |
+**Evidence rules**
 
-Two paths run side by side. The top path (captioner) is fast and only for show. The path through the silence detector and
-the sound judge is the one that makes the score.
+- Inference is 100% local: no external speech, ASR or LLM API.
+- Every WER, PER, latency or RTF number comes from a rerunnable script or notebook that writes to `results/`, or is measured in the game during that attempt and exported from Settings. Mock output is never a result.
+- Kaggle GPU or CPU numbers are not laptop numbers.
 
-Everything runs on one laptop CPU. The Python backend listens to the microphone and does the analysis.
-The Godot game only draws the screen and talks to the backend over a local WebSocket.
+## Status
 
-### Under the hood
+| Part | State |
+| --- | --- |
+| Web game | Live on Vercel: 4 levels, level runs with HP, single spell practice, word practice, export of attempt data |
+| Jalur A in the browser | Works. `npm run check:asr` compares it with the Python pipeline on reference clips |
+| Jalur B (phonemes, PER) | Works in the Python backend. Not in the browser yet |
+| VAD parameters (Python backend) | Placeholders, not calibrated yet |
+| Own recordings | Being recorded by the team (`backend/record_clips.py`, consent first) |
+| User testing | Planned, see [docs/USER_TESTING.md](docs/USER_TESTING.md) |
 
-The code and docs use two Indonesian words: **Jalur** means "track" or "lane". Jalur A is the captioner,
-Jalur B is the sound judge.
-
-| Helper | Code name | Model or tool |
-| --- | --- | --- |
-| Live captioner | Jalur A | sherpa-onnx streaming zipformer (Vosk small as comparison) |
-| Silence detector | Endpoint | Silero VAD, hesitation allowance, timeout |
-| Sound judge | Jalur B | `facebook/wav2vec2-lv-60-espeak-cv-ft`, greedy CTC, no language model, separate process |
-| Expected sounds | Target | phonemizer + espeak-ng (same alphabet as the judge model) |
-| Compare and count | Score | PER with alignment, `backend/per.py` |
-| Screen | UI | Godot 4, JSON over `ws://127.0.0.1:8765` |
-
-The sound judge reads the whole utterance once, after the endpoint, so its delay is measured as "endpoint to score".
-The captioner streams the whole time. Training and experiments run in Kaggle notebooks (`kaggle/`).
-
-### Technical view
-
-Built today: `per.py`, a mock `server.py` (every message carries `"mock": true`), and a basic Godot screen.
-The real Jalur A, VAD, and Jalur B are not wired in yet (see [Status](#status)). The sequence below is the target design.
-
-Read it top to bottom. Each arrow is one message.
-
-```mermaid
-sequenceDiagram
-  participant G as Godot (screen)
-  participant S as Backend (Python)
-  participant B as Jalur B (phoneme model)
-  G->>S: start {word}
-  S->>G: ready {target_ipa}
-  loop while you speak
-    S->>G: partial {text}
-  end
-  Note over S: VAD hears silence, so the try ends
-  S->>G: endpoint
-  S->>B: whole recording
-  B->>S: heard phonemes
-  S->>G: score {per, errors}
-```
-
-Inside the backend, the microphone stream goes to Jalur A (makes `partial`) and to the VAD (makes `endpoint`) in parallel.
-The VAD never reads the text from Jalur A.
-
-**Process model.** The backend captures the mic in Python (`sounddevice`) and feeds the same stream to Jalur A and the VAD.
-Godot never touches audio. Jalur B runs in a separate process and loads its model once, so the heavy load does not block streaming.
-
-**Jalur A, display only.** A streaming transducer emits partial text while audio arrives. The text goes to the UI and to WER
-experiments. It is never an input to the VAD or to the score. The VAD gets audio only, so a test can assert this.
-
-**Endpoint.** Silero VAD marks speech and silence. A hesitation allowance stops a short pause from ending the try,
-and a timeout stops a try that never ends. Parameters live in one config file per difficulty tier and are calibrated on our own recordings, not guessed.
-
-**Jalur B, closed-set check.** The game picks the word, so the system only has to verify known target sounds, not recognise any word.
-The model `facebook/wav2vec2-lv-60-espeak-cv-ft` outputs phonemes with CTC. Decoding is greedy: no language model and no biasing toward the target,
-so a wrong sound is not auto-corrected into the right one. It reads the whole utterance in one forward pass after the endpoint.
-
-**Target phonemes.** phonemizer with espeak-ng produces the expected phonemes in the same alphabet as the model,
-so the two sequences are comparable symbol by symbol.
-
-**Score.** `per.py` aligns both sequences with Levenshtein distance and returns substitutions S, deletions D, insertions I, and N reference phonemes.
-
-```
-PER = (S + D + I) / N
-```
-
-The error list (`sub`, `del`, `ins` with the reference and heard phoneme) drives the rune colours in the UI.
-
-**Protocol.** JSON text frames over `ws://127.0.0.1:8765`. The message definitions are in the header of `backend/server.py`:
-
-| Direction | Message | Fields |
-| --- | --- | --- |
-| client to server | `start` | `word` |
-| server to client | `ready` | `word`, `target_ipa` |
-| server to client | `partial` | `text` |
-| server to client | `endpoint` | none |
-| server to client | `score` | `per`, `S`, `D`, `I`, `N`, `target_ipa`, `heard_ipa`, `errors` |
-| server to client | `error` | `detail` |
-
-Planned extensions: `audio_level` (mic meter), `config` (tier parameters), `session_summary`. Extend the `server.py` header first, then the clients.
-
-**Why two paths.** Jalur A is streaming, so the player sees live feedback, but a word recogniser can hide a wrong sound.
-Jalur B is not streaming, but it hears sounds, not words. Reporting both keeps the real-time requirement and the scoring requirement separate.
-The delay of Jalur B is reported as "endpoint to score".
-
-**Evidence rules.**
-- Inference is 100% local: no external speech, ASR, or LLM API.
-- Laptop target is CPU only. Kaggle T4 is used for experiments, never for the real-time claim.
-- Every WER, PER, latency, or RTF number comes from a rerunnable script or notebook that writes to `results/`. Mock output is never a result.
-- Real-time factor on the laptop comes from `backend/bench_rtf.py`. Kaggle CPU numbers are not laptop numbers.
-
-## Status Project
-
-| Part                                      | State                                              |
-| ----------------------------------------- | -------------------------------------------------- |
-| `per.py`                                  | written, has selftest                              |
-| `server.py`                               | mock mode only (every message has `"mock": true`)  |
-| Godot UI                                  | basic screen, needs to be opened and run in Godot  |
-| Jalur A, VAD, Jalur B in server           | not built                                          |
-| `bench_rtf.py`                            | written, not run yet                               |
-| Kaggle notebooks `NB00` to `NB04`, `NB06` | written, statically checked, not run on Kaggle yet |
-
-No accuracy, WER, PER, or latency numbers are reported yet. Numbers will appear only from files in `results/`
+No accuracy, WER, PER or latency numbers are reported in this README. They appear only in files in `results/`
 written by a script or notebook that can be rerun.
 
-## Quick start
+## Run it yourself
+
+Web game:
+
+```powershell
+cd web
+npm install
+npm run dev        # http://localhost:5173
+npm test
+```
+
+The dev server serves the models from `models/`. Download them once with `python backend/download_models.py`.
+Details in [web/README.md](web/README.md).
+
+Python backend (recording, Jalur B, experiments):
 
 ```powershell
 cd backend
-python per.py                      # selftest
 pip install -r requirements.txt
-python server.py                   # mock backend on ws://127.0.0.1:8765
+python per.py                                    # PER selftest
+python record_clips.py --speaker S01 --spells    # record your own clips
 ```
 
-Then open `godot/` in Godot 4.x, press Run, press Cast. The full guide, including Kaggle and datasets, is in
+`espeak-ng` must be installed on the OS for phonemizer. The full guide, including Kaggle and datasets, is in
 [docs/RUNNING.md](docs/RUNNING.md).
 
 ## Repository
 
 ```
-backend/   Python backend: server, PER, RTF benchmark, clip recorder, word bank
-godot/     Godot 4 project (UI only, no audio)
+web/       the game: browser ASR, game screens, 3D scene (deployed to Vercel)
+backend/   Python lab: Jalur A and B, VAD, PER, clip recorder, benchmarks
 kaggle/    Kaggle notebooks NB00 to NB06
-docs/      plan, datasets, notebooks, game design, run guide
+data/own/  our own recordings, consented speakers only
+docs/      plan, datasets, notebooks, game design, run guide, user testing
 results/   JSON and CSV written by notebooks and scripts
 ```
 
 ## Docs
 
+- [web/README.md](web/README.md): how the web game works, commands, game rules, numbers shown in the game
 - [docs/RUNNING.md](docs/RUNNING.md): how to run locally and on Kaggle
 - [docs/PLAN.md](docs/PLAN.md): phases and gates
+- [docs/ROADMAP.md](docs/ROADMAP.md): the plan for the web version
 - [docs/DATASETS.md](docs/DATASETS.md): datasets, licences, own recording protocol
 - [docs/NOTEBOOKS.md](docs/NOTEBOOKS.md): what each Kaggle notebook measures
-- [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md): screens, states, tiers, hints
+- [docs/USER_TESTING.md](docs/USER_TESTING.md): tasks, questionnaire and interview for real testers
+- [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md): the original design intent
+
+## Credits
+
+- Browser ASR model: Kroko community streaming zipformer ([Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), CC-BY-SA 4.0.
+- Phoneme model: [facebook/wav2vec2-lv-60-espeak-cv-ft](https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft).

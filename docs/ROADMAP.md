@@ -14,7 +14,7 @@ Browser pemain (laptop/HP)
 Vercel        : hanya file statis (HTML, JS, gambar). Tidak ada inference di server.
 Hugging Face  : tempat file model .onnx milik kita, diunduh browser sekali lalu di-cache.
 Python backend: tetap ada sebagai "lab" untuk rekam data, eksperimen, benchmark.
-Godot         : versi desktop lama, dibekukan. Tidak dikembangkan lagi.
+Godot         : versi desktop lama, dihapus dari repo pada 10 Desember 2026.
 ```
 
 Kenapa model di Hugging Face, bukan di Vercel: file model besar, dan yang diambil dari HF hanya bobot model. Inference tetap di browser, jadi ini bukan API.

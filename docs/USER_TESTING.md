@@ -11,8 +11,8 @@ Catat per tester (tanpa nama asli): kode `U1` sampai `U5`, umur kisaran, jurusan
 ## Persiapan
 
 1. Laptop yang sama untuk semua tester. Catat mic dan ruangannya.
-2. `cd backend` lalu `python server.py`, tunggu `SpellSpeak backend (real)`.
-3. Buka game di Godot. Pastikan banner kuning MOCK tidak muncul.
+2. Buka https://spell-speak.vercel.app/ di Chrome atau Edge, izinkan mikrofon, dan tunggu model selesai dimuat.
+3. Pastikan data latihan lama sudah diunduh dan tester mulai dari game baru.
 4. Minta consent lisan atau tertulis: sesi direkam sebagai catatan dan angka game, tidak ada nama, data hanya untuk tugas kuliah.
 
 ## Task (sekitar 15 menit per tester)
@@ -39,7 +39,7 @@ Satu lembar per tester:
 | Masalah latency | contoh: tester menunggu skor dan bertanya |
 | Catatan lain | |
 
-Data angka per cast otomatis tersimpan di `attempts.csv` (Godot, Project, Open User Data Folder). Salin file itu setelah tiap tester dan beri nama `U1_attempts.csv`, dan seterusnya.
+Data angka per mantra otomatis tersimpan di browser. Setelah tiap tester, buka Pengaturan, tekan "Unduh data latihan", dan beri nama file `U1_attempts.json`, dan seterusnya. File itu berisi transkrip dan angka, tanpa audio.
 
 ## Kuesioner (skala 1 sampai 5)
 

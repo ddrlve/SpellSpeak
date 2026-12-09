@@ -1,6 +1,6 @@
 # backend
 
-The Python side of SpellSpeak. It captures the microphone, transcribes while the player speaks, decides when the player has finished, scores the sounds, and talks to the Godot game over a local WebSocket at `ws://127.0.0.1:8765`.
+The Python side of SpellSpeak. It captures the microphone, transcribes while the player speaks, decides when the player has finished, scores the sounds, and serves a local WebSocket at `ws://127.0.0.1:8765`. Its first client, a Godot game, was removed; the game is now the browser version in `web/`, which does not use this server. The backend stays as the lab for recording data, Jalur B and experiments.
 
 ## What is real and what is mock
 
@@ -61,11 +61,9 @@ python server.py --replay clip.wav   # test only: play a WAV instead of the mic
 
 Speed: Jalur B starts as soon as the player has been quiet for about 160 ms, on the audio so far. If the player speaks again, that early result is dropped. The score message says `"early_start": true` when the early run was used. This uses audio only, never the transcript.
 
-Then open `godot/` in Godot and press Run.
-
 ## Rules for this folder
 
 1. Everything runs locally. No external speech, ASR or LLM service.
-2. Microphone capture stays in Python. Godot only shows the interface.
+2. Microphone capture stays in Python. A client only shows the interface.
 3. A number is never written down unless a script that can be rerun produced it. Mock output is never a result.
-4. When the protocol changes, update the header of `server.py` first, then the Godot client.
+4. When the protocol changes, update the header of `server.py` first, then the client.

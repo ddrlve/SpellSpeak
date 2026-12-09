@@ -2,7 +2,22 @@
 
 Panduan singkat untuk dibaca ulang. Detail eksperimen ada di `docs/NOTEBOOKS.md`.
 
-## 1. Lokal (laptop, CPU)
+## 0. Game (web)
+
+Game ada di https://spell-speak.vercel.app/. Semua pengenalan suara jalan di browser pemain. Untuk menjalankan di laptop:
+
+```powershell
+cd web
+npm install
+npm run dev                        # http://localhost:5173, model dari ../models (python backend/download_models.py sekali)
+npm test
+```
+
+Detail ada di `web/README.md`.
+
+## 1. Backend Python (lab, laptop CPU)
+
+Backend dipakai untuk rekam data, Jalur B (fonem wav2vec2), eksperimen, dan benchmark. Game web tidak memakainya.
 
 ```powershell
 cd backend
@@ -13,18 +28,18 @@ python -m pytest -q                # semua test
 python server.py                   # backend asli di ws://127.0.0.1:8765
 ```
 
-Tunggu sampai muncul `SpellSpeak backend (real)` (load model butuh waktu). Lalu buka folder `godot/` di Godot 4.3 atau lebih baru, tekan Run, Press Start, lalu tekan Space dan ucapkan kata di atas ghoul.
+Tunggu sampai muncul `SpellSpeak backend (real)` (load model butuh waktu). Client UI lama (Godot) sudah dihapus, jadi server ini sekarang untuk tes dan eksperimen.
 
 Status backend sekarang:
 - NYATA: mic, endpoint Silero VAD, Jalur A (`partial`, zipformer streaming), Jalur B (`score`, wav2vec2 fonem + `per.py`).
 - `python server.py --mock`: hanya untuk kerja UI tanpa model. `partial` dan `score` palsu dan membawa `"mock": true`.
-- Threshold damage di `godot/scripts/config.gd` dan parameter VAD masih PLACEHOLDER.
+- Parameter VAD masih PLACEHOLDER.
 
 Cek Jalur A dari file: `python jalur_a.py file.wav` mencetak teks partial selagi audio mengalir.
 
 Tes kepercayaan model (lihat `docs/TRUST_TEST.md`): tiap pelabel menjalankan `python label_clips.py --labeler L1`, lalu `python trust_eval.py` menulis `results/trust_eval.json`.
 
-Server kedua untuk tes tanpa mengganggu server utama: `$env:SPELLSPEAK_PORT=8766; python server.py --replay clip.wav`, lalu Godot dengan argumen `-- --port=8766`.
+Server kedua untuk tes tanpa mengganggu server utama: `$env:SPELLSPEAK_PORT=8766; python server.py --replay clip.wav`.
 
 Cara cek endpoint dengan mic asli: jalankan `python server.py`, tekan Cast, ucapkan satu kata, lalu diam.
 Setelah diam melebihi `hesitation_ms`, `endpoint` terkirim. Kalau tidak ada suara sama sekali sampai `timeout_s`,

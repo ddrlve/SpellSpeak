@@ -1,6 +1,6 @@
-# Game design (Godot 4)
+# Game design (original intent)
 
-Status 2026-12-01: implemented in `godot/` with the moodboard story (wizard cat, ghouls, 3 forest stages, two friends to free). The built flow and rules are in `godot/README.md`. This file keeps the original design intent.
+Status 2026-12-10: the game is the web version in `web/` (live at https://spell-speak.vercel.app/). Its built flow and rules are in `web/README.md`. The first desktop version in Godot was removed from the repo; this file keeps the original design intent, so the Godot sections below are history.
 
 Name: SpellSpeak. Wizard apprentice trains pronunciation by casting words at monsters. Content is hard English sounds for Indonesian learners. No Harry Potter names, spells, or characters.
 
@@ -35,7 +35,7 @@ Name: SpellSpeak. Wizard apprentice trains pronunciation by casting words at mon
 +--------------------------------------------------------+
 ```
 
-## State machine (Godot side)
+## State machine (original Godot version, removed)
 IDLE -> LISTENING (on Cast, send `start`) -> SCORING (on `endpoint`) -> RESULT (on `score`) -> IDLE or VICTORY.
 Errors (`error` message, socket closed) go to a visible error state. Never fake a result when the backend is down.
 
@@ -60,11 +60,11 @@ Short Indonesian hints per sound. Draft below. Verify with a phonetics source or
 ## Visual and audio
 Keep scope small: flat 2D, placeholder shapes first, one monster sprite and one wizard sprite from free-license assets or own drawing (check licenses, no copyrighted characters). Sound effects optional. Priority is the loop and the feedback, not art.
 
-## Godot implementation notes
+## Godot implementation notes (original version, removed)
 - UI builds in code (`main.gd`) today. Move to scenes once the loop is stable.
 - `WebSocketPeer` polls in `_process`. Reconnect with a button, not silently.
 - Mic capture stays in Python. Godot never touches audio.
 - Keep message handling in one function so the protocol is easy to extend.
 
 ## Protocol extensions planned
-`audio_level` (mic meter), `config` (tier params from backend), `session_summary`. Add them to the header of `backend/server.py` first, then to Godot.
+`audio_level` (mic meter), `config` (tier params from backend), `session_summary`. Add them to the header of `backend/server.py` first, then to the client.
