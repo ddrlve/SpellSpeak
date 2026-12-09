@@ -290,7 +290,11 @@ export class Stage {
     this.cat.update(t);
     this.ghoul?.update(t);
     this.friend?.update(t);
-    for (const c of this.companions.values()) c.update(t);
+    for (const c of this.companions.values()) {
+      c.update(t);
+      // Never in battle, whatever tween is still running from the screen before (the ghoul needs the room).
+      c.root.visible = this.mode !== "battle";
+    }
     if (this.level > 0.15 && Math.random() < this.level * 0.6) {
       const tip = this.wandTip();
       this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), this.caster.color, 0.1, 0.7, 0.2);
@@ -383,12 +387,12 @@ export class Stage {
     let catX = cfg.catX;
     if (mode === "title" && this.companionLimit !== null) ({ catX, scale } = this.fitBesideText(catX, scale));
     this.actorScale = scale;
-    gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut" });
+    gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
     // overwrite: a refit (title text measured, friends added) can come while the mode's own move is still running.
     gsap.to(this.cat.root.position, { x: catX, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
     for (const a of [this.cat, this.ghoul, this.friend])
       if (a) gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
-    gsap.to(this.ring.scale, { x: 2.6 * scale, y: 2.6 * scale, duration: seconds });
+    gsap.to(this.ring.scale, { x: 2.6 * scale, y: 2.6 * scale, duration: seconds, overwrite: "auto" });
     if (this.ghoul) gsap.to(this.ghoul.root.position, { x: this.ghoulHome.x, duration: seconds, ease: "power2.inOut" });
     this.catTargetX = catX;
     this.placeCompanions(catX, scale, seconds);
@@ -428,8 +432,10 @@ export class Stage {
       const depth = (this.rig.z - COMPANION_Z[kind]) / this.rig.z;
       const x = THREE.MathUtils.clamp((catX + COMPANION_X[kind] * scale) * depth, -edge, edge);
       gsap.to(a.root.position, { x, duration: seconds, ease: "power2.inOut" });
-      gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut" });
-      gsap.to(a, { opacity: show ? 1 : 0, duration: show ? 0.6 : 0.3 });
+      // overwrite: a refit fired on the way out of a screen (title cleanup) must not win over the next mode,
+      // or the friends fade back in, full size, during battle.
+      gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
+      gsap.to(a, { opacity: show ? 1 : 0, duration: show ? 0.6 : 0.3, overwrite: "auto" });
     }
   }
 
@@ -474,7 +480,8 @@ export class Stage {
   setCompanionLimit(px: number | null): void {
     if (px === this.companionLimit) return;
     this.companionLimit = px;
-    if (this.cat) this.applyMode(this.mode, 0.6);
+    // Only the title screen uses the limit; leaving it must not disturb the next screen.
+    if (this.cat && this.mode === "title") this.applyMode(this.mode, 0.6);
   }
 
   setListening(on: boolean): void {

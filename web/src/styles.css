@@ -284,7 +284,10 @@ dialog {
 .logo {
   position: relative;
   display: block;
-  margin: 0 0 0.2em;
+  /* Glyph swashes (and the shifted "Speak") overhang the line box. background-clip: text only
+     paints inside the box, so pad it out and pull it back with negative margins. */
+  padding: 0.2em 0.7em 0.3em;
+  margin: -0.2em -0.7em -0.1em;
   font-family: var(--font-logo);
   font-weight: 400;
   font-size: min(27cqi, 128px);
@@ -2670,7 +2673,6 @@ dialog h2 {
   }
   .logo {
     font-size: min(17cqi, 60px);
-    margin: 0 auto;
   }
   .tagline {
     margin: 0 auto 12px;

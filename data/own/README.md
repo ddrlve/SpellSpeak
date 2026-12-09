@@ -37,7 +37,31 @@ This is the only folder under `data/` that git tracks. Every other dataset stays
 python backend/record_clips.py --speaker S02 --room "quiet room" --device "built-in mic"
 ```
 
-The script asks for consent, then shows each word in random order and records one clip after each Enter. It appends to `metadata.csv`. Run `python backend/record_clips.py --help` to see all options.
+The script asks for consent, then shows each word in random order and records one clip after each Enter. After each clip: Enter keeps it, `r` records again, `p` plays it back, `s` skips, `q` quits. Clips that already exist are skipped, so a stopped session continues where it left off. It appends to `metadata.csv`. Run `python backend/record_clips.py --help` to see all options.
+
+## Spell lines (sentences)
+
+```powershell
+python backend/record_clips.py --speaker S02 --spells --room "quiet room" --device "built-in mic"
+```
+
+Records the 56 incantations of the game (14 spells x 4 levels, read from `web/src/game/spells.ts`) in random order. Press Enter, read the line, press Enter again to stop (15 s at most). `--levels 1,2` limits the levels. Use `--room` and `--device` honestly (for example `"noisy room"`, `"phone"`), since the evaluation splits by them.
+
+| Path | Content |
+| --- | --- |
+| `spells/metadata.csv` | `speaker_id, spell_id, level, rep, text, file, device, room, consent, date` |
+| `spells/wav/` | `<speaker>_<spell>_L<level>_<rep>.wav` |
+
+## What was really said
+
+The asked text is not always what the speaker said. ASR WER must be computed against what was really said, otherwise every mispronunciation counts as a model error. Someone who did not record the clip listens and writes it down:
+
+```powershell
+python backend/transcribe_clips.py --labeler L1            # spell lines
+python backend/transcribe_clips.py --labeler L1 --words    # single words
+```
+
+Enter means "said exactly as asked"; otherwise type the English words you heard (`very` for a "ferry" said with /v/, `?` for an unclear word). No model output is shown. Answers go to `spells/transcripts/<labeler>.csv` (or `transcripts/<labeler>.csv` for words) with columns `file, asked, said, same, labeler, ts`.
 
 ## Where the data is used
 
