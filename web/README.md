@@ -15,7 +15,7 @@ Vercel        static files only, no server code
 Hugging Face  model weights, pinned commit, downloaded once and kept in the Cache API
 ```
 
-The browser model is the Kroko community streaming zipformer (`sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`, CC-BY-SA 4.0, [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), set in `src/asr/models.ts`. It replaced the LibriSpeech model the Python backend uses (`backend/jalur_a.py`): on our own Indonesian accented clips (`data/own`, 65 single words, 1 speaker) it wrote the asked word 38 times against 30, with greedy search and half the compute. Modified beam search did not help it. Its chunks are 1.28 s instead of 0.32 s, so the live text moves in bigger steps. This is a small sample from one speaker; re-check with more speakers.
+The browser model is the Kroko community streaming zipformer (`sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`, CC-BY-SA 4.0, [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), set in `src/asr/models.ts`. It replaced the LibriSpeech model the Python backend uses (`backend/jalur_a.py`): on our own Indonesian accented clips (`data/own`, 65 single words, 1 speaker) it wrote the asked word 38 times against 31, with greedy search and half the compute. Modified beam search did not help it. Its chunks are 1.28 s instead of 0.32 s, so the live text moves in bigger steps. This is a small sample from one speaker; re-check with more speakers.
 
 `npm run check:asr` proves the browser code gives the same transcripts as the Python pipeline on the reference clips in `tools/fixtures/reference.json` (made by `tools/make_reference.py`).
 
@@ -50,7 +50,7 @@ Every number is measured during that attempt on that device and can be exported 
 | WER | (S + D + I) / N between the scroll text and the final transcript, Levenshtein alignment over words (`src/reading/align.ts`). A word counts as matched when the ASR wrote a true homophone of it (their/there, throne/thrown, sun/son), added an apostrophe (flame's), or split a compound in two (whirl pool); a word that sounds different still counts as an error |
 | Jeda teks (median, p95) | For each transcript change: time from the newest audio block reaching the main thread to the updated text arriving back from the worker. Does not include the model's chunk look ahead |
 | RTF | Worker compute time divided by audio length for the turn |
-| Stars | Game rule, not a metric: share of words heard clearly (`starsFor` in `src/game/progress.ts`), per spell and over all words of a level run |
+| Stars | Game rule, not a metric: share of words heard clearly (`starsFor` in `src/game/progress.ts`): all words = 3 stars, at least 75% = 2, at least 40% = 1, otherwise 0. Per spell and over all words of a level run |
 | Ghoul HP, shards blocked | Game rules, not metrics (`src/game/run.ts`) |
 
 The exported JSON holds the transcript and these numbers per attempt. It never holds audio. Attempts read inside a level run carry `"run": true`; the reader does not press a button between spells there, so analyse them apart from single spell attempts when the difference matters.
@@ -74,6 +74,15 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 
 4 chapters are the 4 levels of the spell book: the same 14 spells, each with the same effect at every level, but a longer incantation with rarer words (team design, CSV "SpellSpeak spells per level"). Every reading works the same way: words light up while heard, and the spell is released with power = clear words / all words.
 
+A reading (turn) ends when the first of these happens (`src/game/listen.ts`):
+
+- every word of the scroll was heard: the turn ends 0.45 s later (0.9 s if the reader reached the last word but it was not clear);
+- silence: after speech, the decoder emits no new token for 40 encoder frames (about 1.6 s). This comes from the ASR decoder, there is no separate VAD in the browser;
+- the player presses "Selesai membaca";
+- the time limit, 6 s + 1.4 s per word (`TURN_SECONDS` in `src/ui/reading.ts`).
+
+Then the final transcript is aligned with the scroll and each word is shown as clear (lit), substituted (wavy orange underline, the heard word in a tooltip) or missed (dotted orange underline).
+
 - Attack spells (10): every clear word grows a charge orb on the wand. Below 25% power the spell fizzles (design rule).
 - Defense spells (4): the ghoul gathers 5 ice shards while you read and the shield grows with each clear word; at the end the shield stops round(power x 5) shards.
 
@@ -83,8 +92,8 @@ Modes:
   - Ghoul HP is 60. An attack hits by stars: 3 stars banishes the ghoul at once, 2 stars takes half of its full HP (30), 1 star a third (20), 0 stars (or a fizzle) nothing. A ghoul that survives an attack strikes the cat witch back. Defense spells do not change ghoul HP, and only a 3-star reading blocks every shard. A ghoul still standing after the last spell runs away.
   - The cat witch has 100 HP for the whole run (bar under the top bar). Each turn she loses HP by the stars of the reading: at level 1, -12 / -8 / -5 / -0 for 0 / 1 / 2 / 3 stars; after an attack that is the ghoul striking back (none when the attack banishes it), after a defense spell the shards that got through. Every level above 1 adds 20% (rounded): level 2 is -14 / -10 / -6 / -0, level 3 -17 / -11 / -7 / -0, level 4 -19 / -13 / -8 / -0. The loss floats over the witch as a heart with the number. At 0 HP the run is lost: it ends right away, no stars are saved, and the summary offers "Coba lagi". Constants are in `src/game/run.ts` (`GHOUL_HP`, `HIT_BY_STARS`, `PLAYER_HP`, `PLAYER_HIT_BY_STARS`, `LEVEL_STEP`).
   - No speech for 10 s, an ASR error, the Jeda button (or Esc), or hiding the tab pauses the run; the same spell starts over after "Lanjut".
-  - Stars are saved only when the last spell has been read. The summary covers the whole run: stars from all words of the run, ghouls banished, shards blocked, stars per spell, words to practise, and the technical numbers (WER over all words, lag, RTF, how each turn ended, final transcript per spell).
-- **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): a spell opens on the map once its level was played to the end and the spell has at least one star. Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.
+  - Stars are saved only when the last spell has been read. The next level opens when the level before was played to the end with enough stars: 14 for level 2, 21 for level 3, 28 for level 4 (`UNLOCK_STARS` in `src/game/progress.ts`). Clearing level 2 frees the bunny and level 3 the fox, each with a short story scene, and clearing every level shows an ending scene (`src/ui/friend.ts`). The summary covers the whole run: stars from all words of the run, ghouls banished, shards blocked, stars per spell, words to practise, and the technical numbers (WER over all words, lag, RTF, how each turn ended, final transcript per spell).
+- **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): every spell of a level opens on the map once that level was played to the end (`canPractice` in `src/game/progress.ts`). Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.
 - **Tantangan Kilat**: offered after 2 stars in single spell mode. Time limit, the ghoul walks closer, clear words push it back. Attempts are exported with `"challenge": true`; analyse them separately, since reading fast changes the error rate.
 - **Latih kata**: single word with respelling, mouth hint, local example voice. Help grows after each miss.
 
