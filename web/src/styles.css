@@ -2839,11 +2839,21 @@ dialog h2 {
 
 /* ------------------------------------------------------------------ witch HP (level run) */
 
-.me-hp {
+/* Follows the cat witch's head like .foe follows the ghoul; never takes clicks. */
+.me {
   position: absolute;
-  top: calc(max(14px, env(safe-area-inset-top)) + 54px);
-  left: max(16px, env(safe-area-inset-left));
+  left: 0;
+  top: 0;
   z-index: 2;
+  width: max-content;
+  will-change: transform;
+}
+#ui .screen .me,
+#ui .screen .me * {
+  pointer-events: none;
+}
+.me[hidden] {
+  display: none;
 }
 .me-hp .hp-fill {
   background: linear-gradient(90deg, #3fae6a, #9be07a);
@@ -2942,8 +2952,9 @@ dialog h2 {
   opacity: 0.9;
 }
 @media (max-width: 640px) {
-  .me-hp {
-    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  /* Narrow: the heart already says whose bar it is, so the bar stays short enough to sit centred over her. */
+  .me-label {
+    display: none;
   }
   .me-hp .hp {
     width: 84px;
@@ -2951,4 +2962,26 @@ dialog h2 {
 }
 .me-hp[hidden] {
   display: none;
+}
+
+/* Phone: the HP bars stay small next to the smaller witch and ghoul. */
+@media (max-width: 640px) {
+  .foe-hp {
+    gap: 6px;
+    padding: 3px 8px 3px 9px;
+    font-size: 11px;
+  }
+  .foe-hp .hp,
+  .me-hp .hp {
+    width: 58px;
+    height: 6px;
+  }
+  .me-heart {
+    width: 14px;
+    height: 14px;
+  }
+  .me-num {
+    font-size: 10.5px;
+    min-width: 0;
+  }
 }

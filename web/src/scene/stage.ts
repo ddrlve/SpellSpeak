@@ -363,6 +363,9 @@ export class Stage {
       const band = ((this.area.bottom - this.area.top) / h) * 2 * half;
       scale = THREE.MathUtils.clamp(band / 2.75, 0.45, 1.05);
     }
+    // On a tall narrow screen the height is not the limit, the width is: keep the witch and the
+    // ghoul small enough that there is open ground between them for spells and attacks.
+    if (portrait && mode === "battle") scale = Math.min(scale, this.visW * 0.145);
     this.actorScale = scale;
     gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut" });
     gsap.to(this.cat.root.position, { x: cfg.catX, duration: seconds, ease: "power2.inOut" });
@@ -517,7 +520,9 @@ export class Stage {
     const g = this.ghoul;
     if (!g || g.dissolve > 0.6) return null;
     const p = this.anchor.copy(g.root.position);
-    p.y += g.height * g.root.scale.y * 0.92;
+    // Top of the ghoul where it hovers right now, so the gap to the bar stays the same while it bobs.
+    // 0.975: the ghoul art reads a little lower than its sprite edge; this matches the gap over the witch.
+    p.y += (g.height * 0.975 + g.hoverNow) * g.root.scale.y;
     p.project(this.camera);
     return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
   }
@@ -528,7 +533,7 @@ export class Stage {
   catAnchor(): { x: number; y: number } {
     const c = this.cat;
     const p = this.catPoint.copy(c.root.position);
-    p.y += c.height * c.root.scale.y * 0.95;
+    p.y += c.height * c.root.scale.y;
     p.project(this.camera);
     return { x: ((p.x + 1) / 2) * window.innerWidth, y: ((1 - p.y) / 2) * window.innerHeight };
   }

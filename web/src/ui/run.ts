@@ -57,6 +57,9 @@ function popTitle(r: TurnResult): string {
   return ["Hantu menyerangmu!", "Sepertiga nyawa hantu hilang", "Setengah nyawa hantu hilang!", "Sempurna!"][r.stars];
 }
 
+/** Space (CSS px) between the top of a head and the HP bar above it. */
+const HP_GAP = 22;
+
 export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const chapter = CHAPTERS[chapterIndex];
   const order = runScrolls(chapter);
@@ -108,7 +111,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const meTrail = h("i.hp-trail");
   const meBar = h("span.hp", { role: "meter", "aria-label": "Nyawamu", "aria-valuemin": "0", "aria-valuemax": String(PLAYER_HP) }, meTrail, meFill);
   const meNum = h("span.me-num");
-  const meHp = h("div.foe-hp.me-hp", {}, h("img.me-heart", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }), h("span", {}, "Kamu"), meBar, meNum);
+  const meHp = h("div.foe-hp.me-hp", {}, h("img.me-heart", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }), h("span.me-label", {}, "Kamu"), meBar, meNum);
+  /** Holder that follows the cat witch's head; the bar inside keeps its own shake animation. */
+  const me = h("div.me", {}, meHp);
 
   /** A heart with the HP lost rises from the cat witch and fades. */
   const floatHurt = (lost: number) => {
@@ -119,8 +124,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       h("img", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }),
       `-${lost}`,
     );
+    // Starts just above her HP bar, which sits on her hat.
     el.style.left = `${Math.round(a.x)}px`;
-    el.style.top = `${Math.round(a.y)}px`;
+    el.style.top = `${Math.round(a.y - HP_GAP - me.offsetHeight - 24)}px`;
     hurtLayer.append(el);
     el.addEventListener("animationend", () => el.remove());
   };
@@ -176,21 +182,27 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     pop.classList.remove("show");
   };
 
+  /** Puts `el` centred just above a head point, kept on screen and below the top bar. */
+  const placeOver = (el: HTMLElement, at: { x: number; y: number }) => {
+    const half = el.offsetWidth / 2 + 8;
+    const x = Math.min(Math.max(at.x, half), window.innerWidth - half);
+    // Never under the top bar; then it may cover the top of the head, which is fine.
+    const y = Math.max(at.y - HP_GAP, 62 + el.offsetHeight);
+    el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
+  };
+
   // The HUD stays where the ghoul was last seen, so "Hantu lenyap!" stays readable while it dissolves.
   let lastAnchor: { x: number; y: number } | null = null;
   let raf = 0;
   const follow = () => {
     raf = requestAnimationFrame(follow);
+    if (!me.hidden) placeOver(me, app.stage.catAnchor());
     const a = app.stage.ghoulAnchor();
     foeHp.classList.toggle("gone", !a);
     if (a) lastAnchor = a;
     if (!lastAnchor) return;
     foe.hidden = false;
-    const half = foe.offsetWidth / 2 + 8;
-    const x = Math.min(Math.max(lastAnchor.x, half), window.innerWidth - half);
-    // Never under the top bar; then it may cover the top of the head, which is fine.
-    const y = Math.max(lastAnchor.y, 62 + foe.offsetHeight);
-    foe.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
+    placeOver(foe, lastAnchor);
   };
   raf = requestAnimationFrame(follow);
 
@@ -522,7 +534,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
-    meHp.hidden = true;
+    me.hidden = true;
     paint();
     await app.stage.catFall();
     if (!alive) return;
@@ -548,7 +560,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
-    meHp.hidden = true;
+    me.hidden = true;
     paint();
     await app.stage.ghoulFlee();
     if (!alive) return;
@@ -705,7 +717,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       { "aria-label": `${chapter.title}, level ${chapter.level}` },
       h("header.topbar", {}, pauseBtn, where, muteButton()),
       foe,
-      meHp,
+      me,
       hurtLayer,
       parchment,
     ),
