@@ -628,17 +628,25 @@ dialog {
   position: relative;
   display: block;
   aspect-ratio: 16 / 10;
-  background: url("/assets/forest.png") center 70% / cover;
+  background: url("/assets/bg/c1.webp") center 70% / cover;
   overflow: hidden;
 }
+/* Each card shows the painted background of its own level. */
 .card-art[data-mood="c2"] {
-  filter: hue-rotate(28deg) saturate(0.85) brightness(0.92);
-}
-.card-art[data-mood="c4"] {
-  filter: sepia(0.4) hue-rotate(-25deg) saturate(1.1) brightness(0.72);
+  background-image: url("/assets/bg/c2.webp");
 }
 .card-art[data-mood="c3"] {
-  filter: hue-rotate(95deg) saturate(0.7) brightness(0.62);
+  background-image: url("/assets/bg/c3.webp");
+}
+.card-art[data-mood="c4"] {
+  background-image: url("/assets/bg/c4.webp");
+}
+/* On the dark levels the ghoul gets the same halo as in the game, so it does not melt into the picture. */
+.card-art[data-mood="c3"] img {
+  filter: drop-shadow(0 0 10px rgba(201, 139, 255, 0.85));
+}
+.card-art[data-mood="c4"] img {
+  filter: drop-shadow(0 0 10px rgba(255, 138, 114, 0.85));
 }
 .card-art img {
   position: absolute;

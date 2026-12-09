@@ -102,6 +102,60 @@ void main() {
   gl_FragColor = vec4(col, c.a * uOpacity);
 }`;
 
+/**
+ * Light that hugs the outline of the sprite, for dark levels. The sprite's own
+ * alpha is blurred at three radii (a tight rim, a middle ring, a wide soft halo)
+ * and drawn only where the sprite is not, so it follows the real silhouette,
+ * including the sway and the tail. Drawn on a quad larger than the sprite.
+ */
+const rimFragment = /* glsl */ `
+uniform sampler2D map;
+uniform vec3 uAuraColor;
+uniform float uAuraStrength;
+uniform vec2 uR1;
+uniform vec2 uR2;
+uniform vec2 uR3;
+uniform float uOpacity;
+uniform float uDissolve;
+varying vec2 vUv;
+
+// Only the solid body counts: the faint ground shadow some sprites carry must not glow.
+float S(vec2 uv) {
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+  return smoothstep(0.3, 0.7, texture2D(map, uv).a);
+}
+// What may glow: the same, minus the strip at the feet where that ground shadow sits.
+float A(vec2 uv) {
+  return S(uv) * smoothstep(0.03, 0.1, uv.y);
+}
+// A ring of taps; each ring starts at its own angle so the rings do not line up into a polygon.
+float ring(vec2 r, float turn) {
+  float s = 0.0;
+  for (int i = 0; i < 12; i++) {
+    float a = float(i) * 0.523599 + turn;
+    s += A(vUv + vec2(cos(a), sin(a)) * r);
+  }
+  return s / 12.0;
+}
+
+void main() {
+  float self = S(vUv);
+  float glow = ring(uR1, 0.1) + 0.45 * ring(uR2, 0.31) + 0.28 * ring(uR3, 0.47);
+  glow = min(glow, 1.0) * (1.0 - self);
+  float k = glow * uAuraStrength * uOpacity * (1.0 - uDissolve);
+  if (k < 0.004) discard;
+  gl_FragColor = vec4(uAuraColor, k);
+}`;
+
+/** A quad like the sprite's but `m` bigger on every side, with uv still 0..1 over the sprite itself. */
+function paddedQuad(m: number): THREE.PlaneGeometry {
+  const g = new THREE.PlaneGeometry(1 + 2 * m, 1 + 2 * m, 36, 36).translate(0, 0.5, 0);
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) + 0.5, pos.getY(i));
+  return g;
+}
+
 export interface ActorOptions {
   height: number;
   sway?: number;
@@ -116,6 +170,12 @@ export class Actor {
   readonly root = new THREE.Group();
   readonly body = new THREE.Group();
   readonly material: THREE.ShaderMaterial;
+  /**
+   * Light around the outline so the character stands out from a dark background.
+   * The stage sets the colour and strength (0 = none) for the level.
+   */
+  readonly aura = { color: new THREE.Color("#ffffff"), strength: 0 };
+  private readonly rim: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private readonly mesh: THREE.Mesh;
   private readonly shadow: THREE.Mesh;
   private readonly opts: Required<ActorOptions>;
@@ -185,6 +245,54 @@ export class Actor {
     this.shadow.position.y = 0.01;
     this.root.add(this.shadow);
     this.mesh.renderOrder = 2;
+
+    // Same deformation and the same sprite uniforms as the body (shared by reference),
+    // drawn just before it, and additive so it only ever adds light.
+    const u = this.material.uniforms;
+    this.rim = new THREE.Mesh(
+      paddedQuad(0.3),
+      new THREE.ShaderMaterial({
+        vertexShader: vertex,
+        fragmentShader: rimFragment,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          map: u.map,
+          uTime: u.uTime,
+          uSway: u.uSway,
+          uPhase: u.uPhase,
+          uAlive: u.uAlive,
+          uHead: u.uHead,
+          uAspect: u.uAspect,
+          uTail: u.uTail,
+          uOpacity: u.uOpacity,
+          uDissolve: u.uDissolve,
+          uAuraColor: { value: this.aura.color },
+          uAuraStrength: { value: 0 },
+          uR1: { value: new THREE.Vector2() },
+          uR2: { value: new THREE.Vector2() },
+          uR3: { value: new THREE.Vector2() },
+        },
+      }),
+    );
+    this.rim.renderOrder = 1;
+    this.rim.position.z = -0.01;
+    this.rim.visible = false;
+    this.body.add(this.rim);
+    this.fitAura();
+  }
+
+  /** Rim widths: a few percent of the character's height, turned into uv steps of this sprite. */
+  private fitAura(): void {
+    const h = this.opts.height;
+    const w = this.mesh.scale.x;
+    this.rim.scale.copy(this.mesh.scale);
+    const set = (v: THREE.Vector2, r: number) => v.set((r * h) / w, r);
+    const m = this.rim.material.uniforms;
+    set(m.uR1.value, 0.022);
+    set(m.uR2.value, 0.055);
+    set(m.uR3.value, 0.1);
   }
 
   setTexture(tex: THREE.Texture): void {
@@ -193,6 +301,8 @@ export class Actor {
     this.mesh.scale.set((h * img.width) / img.height, h, 1);
     this.material.uniforms.map.value = tex;
     this.material.uniforms.uAspect.value = img.width / img.height;
+    // Not built yet while the constructor runs its first setTexture.
+    if (this.rim) this.fitAura();
   }
 
   /** Swap to a measured pose: texture, face and tail positions, alignment. */
@@ -251,6 +361,11 @@ export class Actor {
     const s = this.width * 0.8 * (1 - Math.min(0.5, air * 0.25));
     this.shadow.scale.set(s, s * 0.3, 1);
     (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - Math.min(0.6, air * 0.3)) * this.material.uniforms.uOpacity.value;
+
+    // The aura breathes slowly (about 4.5 s a cycle, ±15%).
+    const strength = this.aura.strength * (0.85 + 0.15 * Math.sin(t * 1.4 + o.phase));
+    this.rim.material.uniforms.uAuraStrength.value = strength;
+    this.rim.visible = strength * this.material.uniforms.uOpacity.value > 0.01;
   }
 
   set flash(v: number) {
@@ -297,5 +412,7 @@ export class Actor {
     this.material.dispose();
     this.shadow.geometry.dispose();
     (this.shadow.material as THREE.Material).dispose();
+    this.rim.geometry.dispose();
+    this.rim.material.dispose();
   }
 }

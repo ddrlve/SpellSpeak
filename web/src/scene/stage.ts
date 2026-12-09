@@ -1,7 +1,7 @@
 /**
- * The 2.5D forest stage. Layers sit at different depths so the camera drift
- * and pointer parallax give real depth: background art far away, light shafts
- * and mist in between, characters on the ground plane, foliage up front.
+ * The 2.5D forest stage. A painted background per level (see backdrop.ts) sits
+ * behind everything, with light shafts and fireflies in between and the
+ * characters on the ground plane; dark levels add an aura behind each character.
  * The game calls the small action API at the bottom; it never reads state back.
  */
 import gsap from "gsap";
@@ -11,7 +11,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { Actor } from "./actor";
-import { buildForest, type Forest } from "./forest";
+import { Backdrop } from "./backdrop";
 import { CAT_ATTACK, CAT_READY, type Pose } from "./poses";
 import { fireflies, magicRing, Particles } from "./fx";
 import { lightShaft, radialGlow } from "./textures";
@@ -23,24 +23,24 @@ import type { FxHost } from "./spells/scope";
 export type StageMode = "title" | "map" | "battle";
 
 interface Mood {
-  /** Multiplies the forest layers. */
-  land: string;
-  front: string;
-  skyTop: string;
-  horizon: string;
-  sun: string;
   fog: string;
   actor: string;
   shaft: string;
   fly: string;
+  /** Rim light around the wizard and around the ghoul: colour and strength (0 to 1). Only dark levels need it. */
+  catAura: [string, number];
+  foeAura: [string, number];
 }
 
+const NO_AURA: [string, number] = ["#ffffff", 0];
+
 const MOODS: Record<string, Mood> = {
-  dusk: { land: "#d5e6df", front: "#b9cdc4", skyTop: "#2d6465", horizon: "#b9dccf", sun: "#ffe3ad", fog: "#a8cbbf", actor: "#f1f1ff", shaft: "#ffe3a3", fly: "#f4ffb0" },
-  c1: { land: "#ffffff", front: "#ffffff", skyTop: "#3f8f80", horizon: "#cdeedd", sun: "#fff3c4", fog: "#c2e4d4", actor: "#ffffff", shaft: "#fff1c2", fly: "#e9ff9a" },
-  c2: { land: "#eee7dc", front: "#d9d1c4", skyTop: "#2d6b88", horizon: "#ffe0c0", sun: "#ffc27e", fog: "#d9d2c6", actor: "#fff6ee", shaft: "#ffd7a8", fly: "#ffe9c2" },
-  c4: { land: "#cdbca6", front: "#a9967f", skyTop: "#3b2a40", horizon: "#d9a77a", sun: "#ffcf8a", fog: "#a88a7a", actor: "#fff0e0", shaft: "#ffc27e", fly: "#ffd9a0" },
-  c3: { land: "#8986c2", front: "#6d6aa6", skyTop: "#191640", horizon: "#5f5ba0", sun: "#d8d2ff", fog: "#4d4a86", actor: "#d9d4ff", shaft: "#c9b8ff", fly: "#ffe9a8" },
+  dusk: { fog: "#a8cbbf", actor: "#f1f1ff", shaft: "#ffe3a3", fly: "#f4ffb0", catAura: NO_AURA, foeAura: NO_AURA },
+  c1: { fog: "#c2e4d4", actor: "#ffffff", shaft: "#fff1c2", fly: "#e9ff9a", catAura: NO_AURA, foeAura: NO_AURA },
+  c2: { fog: "#d9d2c6", actor: "#fff6ee", shaft: "#ffd7a8", fly: "#ffe9c2", catAura: NO_AURA, foeAura: NO_AURA },
+  // Dark levels: a warm gold rim around the wizard, a purple one around the ghoul.
+  c3: { fog: "#4d4a86", actor: "#d9d4ff", shaft: "#c9b8ff", fly: "#ffe9a8", catAura: ["#ffd36e", 0.6], foeAura: ["#c98bff", 0.7] },
+  c4: { fog: "#a88a7a", actor: "#fff0e0", shaft: "#ffc27e", fly: "#ffd9a0", catAura: ["#ffd36e", 0.6], foeAura: ["#c07bff", 0.75] },
 };
 
 const GOLD = new THREE.Color("#ffd36e");
@@ -73,7 +73,10 @@ export class Stage {
   private readonly tex = new Map<string, THREE.Texture>();
   private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  private forest!: Forest;
+  private backdrop!: Backdrop;
+  /** Tweened by setMood; copied onto the actors every frame so a ghoul that arrives later gets it too. */
+  private readonly auraCat = { color: new THREE.Color("#ffffff"), strength: 0 };
+  private readonly auraFoe = { color: new THREE.Color("#ffffff"), strength: 0 };
   private readonly fog = new THREE.Fog("#c2e4d4", 24, 95);
   private flies!: THREE.Points;
   private shafts: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[] = [];
@@ -144,16 +147,21 @@ export class Stage {
       }),
       loadArt(),
     ]);
-    this.forest = await buildForest(this.renderer);
+    this.backdrop = new Backdrop(this.loader, ASSET, this.renderer.capabilities.getMaxAnisotropy());
+    // The first picture is ready before the first frame; the other levels load while the title is up.
+    await this.backdrop.setMood("dusk", 0);
     this.build();
     this.layout();
     this.setMood("dusk", 0);
     this.renderer.setAnimationLoop(() => this.frame());
+    this.backdrop.preload();
   }
 
   private build(): void {
     const s = this.scene;
-    s.add(this.forest.group);
+    // The painted background rides on the camera, so it always fills the view.
+    s.add(this.camera);
+    this.camera.add(this.backdrop.group);
     s.fog = this.fog;
 
     const shaftTex = lightShaft();
@@ -242,24 +250,6 @@ export class Stage {
     this.applyMode(this.mode, 0);
   }
 
-  /** Keep the front bushes in the bottom corners whatever the camera does. */
-  private placeFront(): void {
-    const z = 2.5;
-    const d = this.rig.z - z;
-    const halfH = d * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    const bottom = this.rig.y + ((this.rig.lookY - this.rig.y) * d) / this.rig.z - halfH;
-    const halfW = halfH * this.camera.aspect;
-    for (const mesh of this.forest.group.children) {
-      const side = mesh.userData.front as number | undefined;
-      if (!side) continue;
-      mesh.visible = this.camera.aspect >= 0.9;
-      // Layer x = 0 is the outer edge, so the right corner is mirrored.
-      const fw = Math.max(3.2, halfW * 0.75);
-      mesh.scale.set((-side * fw) / 12, fw / 12, 1);
-      mesh.position.set(side * (halfW + 0.7), bottom - 0.35, z);
-    }
-  }
-
   private frame(): void {
     this.timer.update();
     const dt = Math.min(this.timer.getDelta(), 0.05);
@@ -295,6 +285,8 @@ export class Stage {
       o.visible = o.material.opacity > 0.002;
       o.position.set(this.camera.position.x, this.camera.position.y, this.camera.position.z - 1);
     }
+    this.backdrop.update(this.camera, this.cat.root.position, this.reduced ? 0 : -this.parallax.x * 0.012 + Math.sin(t * 0.21) * 0.004);
+    this.applyAuras();
     this.cat.update(t);
     this.ghoul?.update(t);
     this.friend?.update(t);
@@ -303,7 +295,6 @@ export class Stage {
       const tip = this.wandTip();
       this.particles.emit(tip, new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.6 + Math.random() * 0.6, 0), this.caster.color, 0.1, 0.7, 0.2);
     }
-    this.placeFront();
     this.particles.update(dt);
     this.composer.render(dt);
     this.watchPerformance(dt);
@@ -332,11 +323,7 @@ export class Stage {
       const target = new THREE.Color(hex);
       gsap.to(c, { r: target.r, g: target.g, b: target.b, duration: seconds, ease: "sine.inOut" });
     };
-    this.forest.tinted.forEach((mat) => to(mat.color, m.land));
-    this.forest.front.forEach((mat) => to(mat.color, m.front));
-    to(this.forest.sky.uniforms.uTop.value, m.skyTop);
-    to(this.forest.sky.uniforms.uHorizon.value, m.horizon);
-    to(this.forest.sky.uniforms.uSun.value, m.sun);
+    void this.backdrop.setMood(name, seconds);
     to(this.fog.color, m.fog);
     to(this.cat.material.uniforms.uTint.value, m.actor);
     if (this.ghoul) to(this.ghoul.material.uniforms.uTint.value, m.actor);
@@ -344,6 +331,24 @@ export class Stage {
     this.shafts.forEach((s) => to(s.material.color, m.shaft));
     to((this.flies.material as THREE.ShaderMaterial).uniforms.uColor.value, m.fly);
     this.actorTint = m.actor;
+    to(this.auraCat.color, m.catAura[0]);
+    to(this.auraFoe.color, m.foeAura[0]);
+    gsap.to(this.auraCat, { strength: m.catAura[1], duration: seconds, ease: "sine.inOut" });
+    gsap.to(this.auraFoe, { strength: m.foeAura[1], duration: seconds, ease: "sine.inOut" });
+  }
+
+  /** Put the level's aura on the wizard, her friends and the ghoul (friends get a softer one). */
+  private applyAuras(): void {
+    this.cat.aura.color.copy(this.auraCat.color);
+    this.cat.aura.strength = this.auraCat.strength;
+    for (const c of this.companions.values()) {
+      c.aura.color.copy(this.auraCat.color);
+      c.aura.strength = this.auraCat.strength * 0.7;
+    }
+    if (this.ghoul) {
+      this.ghoul.aura.color.copy(this.auraFoe.color);
+      this.ghoul.aura.strength = this.auraFoe.strength;
+    }
   }
   private actorTint = MOODS.dusk.actor;
 
