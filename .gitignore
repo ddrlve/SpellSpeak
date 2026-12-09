@@ -39,11 +39,6 @@ models/
 .cache/
 hotwords.txt
 
-# --- Godot ---
-.godot/
-.import/
-export/
-*.translation
 
 # --- AI agent files from other tools ---
 .remember/
