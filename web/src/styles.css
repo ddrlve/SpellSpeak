@@ -835,47 +835,161 @@ dialog {
   padding: 0;
   list-style: none;
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
   align-content: start;
-  gap: 7px;
+  gap: 8px;
   min-height: 0;
   overflow-y: auto;
   padding-right: 6px;
 }
-.scroll-item {
-  width: 100%;
+
+/* ------------------------------------------------------------------ spell cards (flip) */
+
+/* Front: name, kind and stars. Back: the sentence and a button to practise it. */
+.spell-card {
+  perspective: 900px;
+  animation: card-in 0.45s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.sc-inner {
+  position: relative;
   display: grid;
-  grid-template-columns: 34px 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px 8px 10px;
+  transform-style: preserve-3d;
+  /* A transition starts from wherever the card is now, so a second tap turns it back mid-flip. */
+  transition: transform 0.55s var(--ease-out);
+}
+.spell-card[data-flipped="true"] .sc-inner {
+  transform: rotateY(180deg);
+}
+.sc-face {
+  grid-area: 1 / 1;
+  min-height: 60px;
   border: 0;
   border-radius: 14px;
-  background: rgba(251, 242, 218, 0.94);
   color: var(--ink);
   font: inherit;
   text-align: left;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+}
+.sc-front {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 10px;
+  background: rgba(251, 242, 218, 0.94);
   cursor: pointer;
   transition:
     transform 0.2s var(--ease-out),
     background-color 0.2s ease;
 }
 @media (hover: hover) and (pointer: fine) {
-  .scroll-item:hover:not(:disabled) {
-    transform: translateX(4px);
+  .spell-card:not([data-locked="true"]) .sc-front:hover {
+    transform: translateY(-2px);
     background: var(--parchment);
   }
 }
-.scroll-item:active:not(:disabled) {
-  transform: scale(0.98);
+/* Feedback on the press itself, not on release. */
+.sc-front:active {
+  transform: scale(0.97);
+  transition-duration: 0.08s;
 }
-/* Locked until the level was played to the end (and the spell has a star). */
-.scroll-item:disabled {
+.sc-back {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 18px;
+  background: color-mix(in srgb, var(--el) 13%, #fff6dc);
+  box-shadow: inset 4px 0 0 var(--el);
+  transform: rotateY(180deg);
+}
+.sc-turn {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sc-turn .spell-line {
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.sc-play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--robe);
+  color: var(--cream);
+  box-shadow: 0 4px 10px rgba(69, 48, 154, 0.3);
+  cursor: pointer;
+  transition:
+    transform 0.15s var(--ease-out),
+    background-color 0.2s ease;
+}
+.sc-play::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+.sc-play .icon {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sc-play:hover {
+    background: var(--robe-deep);
+  }
+}
+.sc-play:active {
+  transform: scale(0.92);
+}
+.sc-front .stars .icon {
+  width: 15px;
+  height: 15px;
+}
+/* Locked until the level was played to the end once: dim, with a lock, and it does not turn. */
+.spell-card[data-locked="true"] .sc-front {
   cursor: not-allowed;
   background: rgba(251, 242, 218, 0.6);
   color: rgba(44, 35, 64, 0.7);
 }
-.scroll-item:disabled .scroll-num {
+.spell-card[data-locked="true"] .scroll-num {
   opacity: 0.55;
+}
+.spell-card.nudge {
+  animation: card-nudge 0.32s var(--ease-out);
+}
+@keyframes card-nudge {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
 }
 .scroll-lock {
   display: grid;
@@ -2578,10 +2692,16 @@ dialog h2 {
     font-size: 13.5px;
     line-height: 1.4;
   }
-  .scroll-item {
+  .sc-front {
     grid-template-columns: 28px minmax(0, 1fr) auto;
     gap: 9px;
     padding: 8px 9px;
+  }
+  .sc-face {
+    min-height: 56px;
+  }
+  .sc-back {
+    padding-left: 14px;
   }
   .scroll-num {
     width: 28px;
@@ -2591,7 +2711,7 @@ dialog h2 {
   .scroll-text {
     font-size: 14.5px;
   }
-  .scroll-item .stars .icon {
+  .sc-front .stars .icon {
     width: 13px;
     height: 13px;
   }
@@ -2842,8 +2962,21 @@ dialog h2 {
   .chapter-sound {
     display: none;
   }
-  .scroll-item {
+  .sc-front {
     padding: 5px 10px 5px 6px;
+  }
+  .sc-face {
+    min-height: 46px;
+  }
+  .sc-turn {
+    min-height: 40px;
+  }
+  .sc-turn .spell-line {
+    font-size: 14px;
+  }
+  .sc-play {
+    width: 36px;
+    height: 36px;
   }
   .scroll-num {
     width: 26px;
@@ -3060,7 +3193,7 @@ dialog h2 {
   }
   .btn,
   .chip,
-  .scroll-item,
+  .sc-front,
   .chapter-card,
   .card-art img {
     transition-property: background-color, box-shadow, opacity, color;
@@ -3218,6 +3351,36 @@ dialog h2 {
   .me-num {
     font-size: 10.5px;
     min-width: 0;
+  }
+}
+
+/* Reduced motion: the card cross-fades instead of turning. */
+@media (prefers-reduced-motion: reduce) {
+  .spell-card {
+    animation: none;
+  }
+  .sc-inner {
+    transform: none !important;
+    transition: none;
+  }
+  .sc-face {
+    transition: opacity 0.2s ease;
+  }
+  .sc-back {
+    transform: none;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .spell-card[data-flipped="true"] .sc-front {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .spell-card[data-flipped="true"] .sc-back {
+    opacity: 1;
+    visibility: visible;
+  }
+  .spell-card.nudge {
+    animation: none;
   }
 }
 

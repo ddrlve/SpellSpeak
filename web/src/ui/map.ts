@@ -1,5 +1,5 @@
 import { app } from "../app";
-import { CHAPTERS, type Chapter } from "../game/content";
+import { CHAPTERS, type Chapter, type Scroll } from "../game/content";
 import { KIND_LABEL } from "../game/spells";
 import { progress } from "../game/progress";
 import { sfx } from "../game/sfx";
@@ -26,6 +26,72 @@ export function stars(n: number, max = 3, label = true): HTMLElement {
   return el;
 }
 
+interface SpellCard {
+  el: HTMLElement;
+  flip(to: boolean): void;
+}
+
+/**
+ * One spell as a card that turns over: name, kind and stars on the front, the
+ * sentence on the back with a button to practise it. A spell stays locked (it
+ * does not turn) until its level was played to the end once.
+ */
+function spellCard(s: Scroll, i: number, open: boolean, all: SpellCard[]): SpellCard {
+  const front = h(
+    "button.sc-face.sc-front",
+    {
+      type: "button",
+      "aria-expanded": "false",
+      "aria-disabled": open ? undefined : "true",
+      title: open ? undefined : "Selesaikan level ini sekali dulu",
+    },
+    h("span.scroll-num", { "aria-hidden": "true", dataset: { element: s.spell.element } }, String(i + 1)),
+    h("span.scroll-text", {}, h("span.spell-name", {}, s.spell.name, h("span.spell-kind", { dataset: { kind: s.spell.kind } }, KIND_LABEL[s.spell.kind]))),
+    open ? stars(progress.stars(s.id)) : h("span.scroll-lock", { role: "img", "aria-label": "Terkunci" }, icon("lock")),
+  );
+  const turn = h("button.sc-turn", { type: "button", "aria-label": `Balik kartu ${s.spell.name}` }, h("span.spell-line", { lang: "en" }, s.text));
+  const play = h("button.sc-play", { type: "button", "aria-label": `Latih ${s.spell.name}` }, icon("play"));
+  const back = h("div.sc-face.sc-back", {}, turn, play);
+  const el = h("div.spell-card", { dataset: { flipped: "false", locked: String(!open), element: s.spell.element } }, h("div.sc-inner", {}, front, back));
+  // Only the visible face takes taps and focus.
+  back.inert = true;
+
+  const self: SpellCard = {
+    el,
+    flip(to) {
+      if (el.dataset.flipped === String(to)) return;
+      el.dataset.flipped = String(to);
+      front.inert = to;
+      back.inert = !to;
+      front.setAttribute("aria-expanded", String(to));
+      sfx.flip();
+    },
+  };
+  front.addEventListener("click", () => {
+    if (!open) {
+      sfx.locked();
+      el.classList.remove("nudge");
+      void el.offsetWidth;
+      el.classList.add("nudge");
+      return;
+    }
+    // One open card at a time keeps the list calm.
+    for (const other of all) if (other !== self) other.flip(false);
+    self.flip(true);
+    play.focus({ preventScroll: true });
+  });
+  turn.addEventListener("click", () => {
+    self.flip(false);
+    front.focus({ preventScroll: true });
+  });
+  play.addEventListener("click", () => {
+    sfx.tap();
+    app.show((r) => readingScreen(r, s.id));
+  });
+  el.addEventListener("animationend", (e) => e.animationName === "card-nudge" && el.classList.remove("nudge"));
+  return self;
+}
+
 export function mapScreen(root: HTMLElement): void {
   app.stage.setMode("map");
   app.stage.setCompanions(progress.freedFriends());
@@ -43,6 +109,7 @@ export function mapScreen(root: HTMLElement): void {
     const index = CHAPTERS.indexOf(ch);
     const done = progress.runDone(ch.id);
     const best = progress.bestRun(ch.id);
+    const cards: SpellCard[] = [];
     // The level is played as one run first; single spells open for perfecting after that.
     const playBtn = h(
       "button.btn.btn-primary.btn-run",
@@ -77,7 +144,7 @@ export function mapScreen(root: HTMLElement): void {
           "p.list-note",
           {},
           done
-            ? "Pilih mantra untuk dilatih sendiri. Bintang dari latihan ikut dihitung untuk membuka level berikutnya."
+            ? "Ketuk kartu untuk melihat kalimatnya, lalu latih sendiri. Bintang dari latihan ikut dihitung untuk membuka level berikutnya."
             : "Terbuka setelah kamu menyelesaikan level ini sekali.",
         ),
       ),
@@ -85,31 +152,9 @@ export function mapScreen(root: HTMLElement): void {
         "ul.scroll-list",
         {},
         ...ch.scrolls.map((s, i) => {
-          const open = progress.canPractice(ch.id, s.id);
-          return h(
-            "li",
-            {},
-            h(
-              "button.scroll-item",
-              {
-                type: "button",
-                disabled: !open,
-                title: open ? undefined : "Selesaikan level ini sekali dulu",
-                onclick: () => {
-                  sfx.tap();
-                  app.show((r) => readingScreen(r, s.id));
-                },
-              },
-              h("span.scroll-num", { "aria-hidden": "true", dataset: { element: s.spell.element } }, String(i + 1)),
-              h(
-                "span.scroll-text",
-                {},
-                h("span.spell-name", {}, s.spell.name, h("span.spell-kind", { dataset: { kind: s.spell.kind } }, KIND_LABEL[s.spell.kind])),
-                h("span.spell-line", { lang: "en" }, s.text),
-              ),
-              open ? stars(progress.stars(s.id)) : h("span.scroll-lock", { role: "img", "aria-label": "Terkunci" }, icon("lock")),
-            ),
-          );
+          const card = spellCard(s, i, progress.canPractice(ch.id, s.id), cards);
+          cards.push(card);
+          return h("li", { style: `--i:${i}` }, card.el);
         }),
       ),
     );
