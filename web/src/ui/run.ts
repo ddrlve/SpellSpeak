@@ -229,9 +229,10 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const meter = h("div.meter", { "aria-hidden": "true" }, ...Array.from({ length: 7 }, () => h("i")));
   const action = h("button.btn.btn-primary.btn-cast", { type: "button" });
   const hint = h("p.hint");
-  const pausePanel = h("div.pause-panel", { hidden: true });
+  // The pause is a modal over the dimmed battle: the scene and the sheet stay as they are.
+  const pausePanel = h("dialog.pause-panel", { "aria-labelledby": "pause-title" }) as HTMLDialogElement;
   const summaryBox = h("div.run-summary", { hidden: true });
-  const parchment = h("div.parchment.run-sheet", {}, track, spellHead, sentenceBox, heard, h("div.controls", {}, meter, action), hint, pausePanel, summaryBox);
+  const parchment = h("div.parchment.run-sheet", {}, track, spellHead, sentenceBox, heard, h("div.controls", {}, meter, action), hint, summaryBox);
   const pauseBtn = h("button.btn.btn-ghost", { type: "button" });
 
   const paint = () => {
@@ -449,7 +450,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const showPausePanel = () => {
     clear(pausePanel);
     pausePanel.append(
-      h("p.pause-title", {}, pauseReason ? "Permainan berhenti sebentar" : "Permainan dijeda"),
+      h("h2#pause-title.pause-title", {}, pauseReason ? "Permainan berhenti sebentar" : "Permainan dijeda"),
       h("p.pause-why", {}, pauseReason || `Kamu di mantra ${at + 1} dari ${order.length}. Lanjutkan kapan saja.`),
       h(
         "div.result-actions",
@@ -459,7 +460,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       ),
       h("p.pause-note", {}, "Bintang level ini disimpan setelah mantra terakhir."),
     );
-    pausePanel.hidden = false;
+    if (!pausePanel.open) pausePanel.showModal();
     (pausePanel.querySelector(".btn-primary") as HTMLButtonElement).focus();
   };
 
@@ -473,7 +474,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         resume = null;
         pauseWanted = false;
         pauseReason = "";
-        pausePanel.hidden = true;
+        if (pausePanel.open) pausePanel.close();
         sfx.tap();
         done();
       };
@@ -667,7 +668,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       techDetails(sum, results),
     );
     summaryBox.hidden = false;
-    pausePanel.hidden = true;
+    if (pausePanel.open) pausePanel.close();
     paint();
     parchment.scrollTop = 0;
   };
@@ -694,6 +695,11 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     else if (state === "paused") resume?.();
   };
   window.addEventListener("keydown", onKey);
+  // Escape in the pause popup resumes (the browser would otherwise just close it).
+  pausePanel.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    resume?.();
+  });
   // Switching tabs pauses: the run should not go on without the player.
   const onVisibility = () => document.hidden && requestPause();
   document.addEventListener("visibilitychange", onVisibility);
@@ -720,6 +726,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       me,
       hurtLayer,
       parchment,
+      pausePanel,
     ),
   );
   paint();

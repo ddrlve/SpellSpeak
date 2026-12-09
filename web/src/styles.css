@@ -1686,10 +1686,6 @@ dialog {
     transform: translateX(26px);
   }
 }
-.parchment[data-state="paused"] .controls,
-.parchment[data-state="paused"] .hint {
-  display: none;
-}
 .parchment[data-state="summary"] > :not(.run-summary) {
   display: none;
 }
@@ -1931,28 +1927,43 @@ dialog {
   }
 }
 
+/* Pause popup: a dialog over the dimmed, blurred battle (see dialog::backdrop). */
 .pause-panel {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1.5px dashed var(--parchment-edge);
-  text-align: center;
-  animation: rise 0.4s var(--ease-out) both;
+  width: min(400px, calc(100vw - 28px));
+  padding: 28px 26px 22px;
+}
+.pause-panel::backdrop {
+  background: rgba(6, 24, 17, 0.55);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
 }
 .pause-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 20px;
+  font-size: 24px;
 }
 .pause-why {
-  margin: 2px 0 0;
+  margin: 6px 0 0;
   color: var(--ink-soft);
 }
 .pause-panel .result-actions {
-  margin-top: 12px;
+  margin-top: 20px;
+}
+.pause-panel .btn-primary {
+  background: var(--robe);
+  color: var(--cream);
+}
+.pause-panel .btn-quiet {
+  background: rgba(44, 35, 64, 0.08);
+  color: var(--ink);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .pause-note {
-  margin: 10px 0 0;
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1.5px dashed var(--parchment-edge);
   font-size: 13px;
   color: var(--ink-soft);
 }
