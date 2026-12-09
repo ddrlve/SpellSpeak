@@ -131,6 +131,8 @@ export class Actor {
   sink = 0;
   /** Fast random shake of the body (electric shock, fear), in world units. */
   jitter = 0;
+  /** Current height of the smooth hover bob, for UI that floats with the actor (no shake in it). */
+  hoverNow = 0;
   private offsetX = 0;
   private nextBlink = 1.5;
   private blinkFrom = -1;
@@ -229,6 +231,7 @@ export class Actor {
     }
     const breath = Math.sin(t * 2.3 + o.phase) * o.breath;
     const hover = o.hover > 0 ? (Math.sin(t * 1.9 + o.phase) * 0.5 + 0.5) * o.hover : 0;
+    this.hoverNow = hover;
     const sy = (1 + breath) * (1 - this.squash);
     const sx = (1 - breath * 0.6) * (1 + this.squash * 0.7);
     this.body.scale.set(sx, sy, 1);
