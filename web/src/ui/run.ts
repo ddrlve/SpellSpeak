@@ -411,15 +411,17 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     (track.children[at] as HTMLElement).dataset.stars = String(r.stars);
     if (r.correct < r.total) sfx.soft();
 
+    sfx.spell(s.spell.id, s.spell.element, r.power);
     await app.stage.releaseSpell(r.power);
     if (!alive) return;
     hp = r.hpAfter;
     setHp(hp / GHOUL_HP);
     showPop(r);
+    if (s.spell.kind === "attack" && r.damage > 0 && hp > 0) sfx.hit(r.stars);
     // Shards that got through already hit the witch in the defense animation.
     if (s.spell.kind === "defense") hurtPlayer(r);
     if (s.spell.kind === "attack" && r.damage > 0 && hp === 0) {
-      sfx.win();
+      sfx.banish();
       await wait(350);
       await app.stage.banishGhoul();
       if (!alive) return;
@@ -427,9 +429,10 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       if (at < order.length - 1) await nextGhoul();
       return;
     }
-    if (r.blocked === SHARDS) sfx.win();
+    if (r.blocked === SHARDS) sfx.shield();
     if (s.spell.kind === "attack") {
       // The ghoul survived: it strikes back at the witch.
+      sfx.lunge();
       app.stage.ghoulAttack();
       await wait(380);
       if (!alive) return;
@@ -442,7 +445,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     if (r.playerDamage <= 0) return;
     playerHp = r.playerHpAfter;
     setPlayerHp(playerHp, r.playerDamage);
-    sfx.soft();
+    sfx.hurt();
   };
 
   // ------------------------------------------------------------ pause

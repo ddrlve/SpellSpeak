@@ -5,6 +5,7 @@
  */
 import type { Asr, Final, Partial } from "../asr/client";
 import type { MicListener } from "../audio/mic";
+import { sfx } from "./sfx";
 
 export interface AudioSource {
   listen(fn: MicListener): Promise<void>;
@@ -45,6 +46,8 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
   let reason: EndReason = "manual";
   let completeTimer: number | null = null;
   const t0 = performance.now();
+  // While the mic is open the game plays no sound effects (only the word chime), so it never hears itself.
+  sfx.micOpen(true);
   let resolveDone!: (v: Outcome) => void;
   const done = new Promise<Outcome>((r) => (resolveDone = r));
 
@@ -53,6 +56,7 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
     ended = true;
     reason = why;
     source.stop();
+    sfx.micOpen(false);
     window.clearInterval(clock);
     if (completeTimer !== null) window.clearTimeout(completeTimer);
     o.onLevel(0);
@@ -75,6 +79,7 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
     onError(message) {
       ended = true;
       source.stop();
+      sfx.micOpen(false);
       window.clearInterval(clock);
       resolveDone({ final: { text: "", audioSeconds: 0, computeMs: 0 }, reason: "error", lags, error: message });
     },
@@ -94,6 +99,7 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
     })
     .catch((e: unknown) => {
       ended = true;
+      sfx.micOpen(false);
       window.clearInterval(clock);
       asr.cancel();
       resolveDone({
@@ -109,6 +115,7 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
     cancel: () => {
       ended = true;
       source.stop();
+      sfx.micOpen(false);
       window.clearInterval(clock);
       asr.cancel();
     },

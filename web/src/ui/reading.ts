@@ -267,18 +267,23 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       afterReveal?.();
     };
     const fallback = window.setTimeout(reveal, 6000);
+    sfx.spell(spell.id, spell.element, correct / ref.length);
     void app.stage.releaseSpell(correct / ref.length).then(() => {
       window.clearTimeout(fallback);
       if (!alive) return;
       window.setTimeout(reveal, n === 3 && !(wasChallenge && !beatClock) ? 700 : 350);
-      if (wasChallenge && !beatClock) app.stage.ghoulBump();
-      else if (n === 3) {
-        sfx.win();
+      if (wasChallenge && !beatClock) {
+        sfx.hurt();
+        app.stage.ghoulBump();
+      } else if (n === 3) {
+        sfx.banish();
         void app.stage.banishGhoul().then(() => {
           if (!alive) return;
           app.stage.celebrate();
         });
       } else {
+        sfx.lunge();
+        window.setTimeout(() => alive && sfx.hurt(), 360);
         app.stage.ghoulAttack();
       }
     });
