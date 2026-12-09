@@ -5,7 +5,7 @@
  * contact shadow. The root sits between the feet.
  */
 import * as THREE from "three";
-import type { Pose } from "./poses";
+import type { FriendFace, Pose } from "./poses";
 
 const vertex = /* glsl */ `
 uniform float uTime;
@@ -198,8 +198,11 @@ export class Actor {
   /** Current height of the smooth hover bob, for UI that floats with the actor (no shake in it). */
   hoverNow = 0;
   private offsetX = 0;
-  private nextBlink = 1.5;
+  /** Time of the next blink; set on the first frame, so every actor starts on its own beat. */
+  private nextBlink = -1;
   private blinkFrom = -1;
+  /** Eyes are known (a cat pose or a friend face): the eyelids may close. */
+  private hasEyes = false;
 
   constructor(texture: THREE.Texture, shadowTex: THREE.Texture, opts: ActorOptions) {
     this.opts = { sway: 0.04, breath: 0.018, hover: 0, phase: Math.random() * 6, groundCut: true, ...opts };
@@ -312,12 +315,26 @@ export class Actor {
     u.uAlive.value = 1;
     u.uEyeA.value.set(...pose.eyes[0]);
     u.uEyeB.value.set(...pose.eyes[1]);
+    this.hasEyes = true;
     u.uTail.value.set(...pose.tail);
     this.offsetX = pose.offsetX * this.opts.height;
   }
 
-  /** A blink every few seconds, sometimes twice in a row. */
+  /**
+   * A friend only blinks: no tail wave or head tilt (those are cat-only), just
+   * the eyelids, painted in the fur colour around the eyes.
+   */
+  setFace(face: FriendFace): void {
+    const u = this.material.uniforms;
+    u.uEyeA.value.set(...face.eyes[0]);
+    u.uEyeB.value.set(...face.eyes[1]);
+    u.uLid.value.set(face.lid);
+    this.hasEyes = true;
+  }
+
+  /** A blink every few seconds, sometimes twice in a row. Each actor keeps its own random rhythm. */
   private blink(t: number): number {
+    if (this.nextBlink < 0) this.nextBlink = t + 0.8 + Math.random() * 3.2;
     if (this.blinkFrom < 0 && t > this.nextBlink) this.blinkFrom = t;
     if (this.blinkFrom < 0) return 0;
     const k = (t - this.blinkFrom) / 0.17;
@@ -340,8 +357,8 @@ export class Actor {
   update(t: number): void {
     const o = this.opts;
     this.material.uniforms.uTime.value = t;
+    if (this.hasEyes) this.material.uniforms.uBlink.value = this.blink(t);
     if (this.material.uniforms.uAlive.value > 0) {
-      this.material.uniforms.uBlink.value = this.blink(t);
       this.material.uniforms.uHead.value = Math.sin(t * 0.9 + o.phase) * 0.03 + Math.sin(t * 0.37) * 0.025 + this.tilt + this.look;
     }
     const breath = Math.sin(t * 2.3 + o.phase) * o.breath;

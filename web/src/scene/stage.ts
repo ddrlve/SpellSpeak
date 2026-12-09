@@ -12,7 +12,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { Actor } from "./actor";
 import { Backdrop } from "./backdrop";
-import { CAT_ATTACK, CAT_READY, type Pose } from "./poses";
+import { CAT_ATTACK, CAT_READY, FRIEND_FACES, type Pose } from "./poses";
 import { fireflies, magicRing, Particles } from "./fx";
 import { lightShaft, radialGlow } from "./textures";
 import type { Spell } from "../game/spells";
@@ -450,6 +450,7 @@ export class Stage {
     for (const kind of kinds) {
       if (this.companions.has(kind)) continue;
       const a = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: COMPANION_HEIGHT, sway: 0.03, breath: 0.03, groundCut: false, phase: kind === "fox" ? 1.7 : 0.6 });
+      a.setFace(FRIEND_FACES[kind]);
       a.root.position.set(this.catTargetX + COMPANION_X[kind] * this.actorScale, 0, COMPANION_Z[kind]);
       a.material.uniforms.uTint.value.set(this.actorTint);
       a.root.scale.setScalar(this.actorScale);
@@ -790,6 +791,7 @@ export class Stage {
   async freeFriend(kind: "bunny" | "fox"): Promise<void> {
     this.removeActor(this.friend);
     const f = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.7, sway: 0.03, breath: 0.03, groundCut: false });
+    f.setFace(FRIEND_FACES[kind]);
     f.root.position.copy(this.ghoulHome);
     f.material.uniforms.uTint.value.set(this.actorTint);
     f.root.scale.setScalar(this.actorScale);

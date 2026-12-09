@@ -36,3 +36,30 @@ export const CAT_ATTACK: Pose = {
   wand: [0.918, 0.45],
   offsetX: -0.029,
 };
+
+/**
+ * Face of a friend sprite: only the eyes (for blinking) and the fur colour
+ * around them, which the eyelid is painted with. Measured on the PNG files,
+ * same units as Pose.
+ */
+export interface FriendFace {
+  eyes: Pose["eyes"];
+  lid: string;
+}
+
+export const FRIEND_FACES: Record<"bunny" | "fox", FriendFace> = {
+  bunny: {
+    eyes: [
+      [0.602, 0.478, 0.078, 0.072],
+      [0.866, 0.487, 0.052, 0.063],
+    ],
+    lid: "#fbd0c0",
+  },
+  fox: {
+    eyes: [
+      [0.492, 0.512, 0.068, 0.068],
+      [0.261, 0.513, 0.045, 0.063],
+    ],
+    lid: "#fbcc9f",
+  },
+};
