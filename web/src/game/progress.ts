@@ -55,6 +55,8 @@ interface Saved {
   runs: Record<string, RunRecord>;
   /** Chapter ids the player has opened on the map (tap to unlock). */
   opened: string[];
+  /** The full transcript panel is open on the reading sheets. */
+  transcript: boolean;
 }
 
 /** Game design rule, not a measurement: stars from the share of words read clearly. */
@@ -79,9 +81,10 @@ function load(): Saved {
       runs: raw?.runs ?? {},
       // Saves from before tap-to-unlock: levels open under the old rule stay open.
       opened: raw?.opened ?? (raw ? oldOpened(raw.stars ?? {}) : []),
+      transcript: raw?.transcript ?? false,
     };
   } catch {
-    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {}, opened: [] };
+    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {}, opened: [], transcript: false };
   }
 }
 
@@ -198,6 +201,15 @@ export const progress = {
   },
   set muted(v: boolean) {
     state.muted = v;
+    save();
+  },
+
+  /** The transcript panel stays open (or hidden) from one spell to the next. */
+  get showTranscript() {
+    return state.transcript;
+  },
+  set showTranscript(v: boolean) {
+    state.transcript = v;
     save();
   },
 

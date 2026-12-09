@@ -1266,12 +1266,115 @@ dialog {
 .parchment .btn-bolt .icon {
   color: var(--lumen-deep);
 }
-.heard {
-  min-height: 1.5em;
-  margin: 8px 0 0;
-  text-align: center;
-  font-size: 15px;
+/* ------------------------------------------------------------------ transcript (icon + panel) */
+
+/* A small round icon in the corner of the sheet; the panel grows from that corner. */
+.tr-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(44, 35, 64, 0.07);
   color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    transform 0.12s var(--ease-out),
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+/* The tap target is 44px even though the icon circle is 36px. */
+.tr-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+}
+.tr-btn .icon {
+  width: 20px;
+  height: 20px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tr-btn:hover {
+    background: rgba(44, 35, 64, 0.13);
+  }
+}
+.tr-btn:active {
+  transform: scale(0.9);
+}
+.tr-btn.on {
+  background: var(--robe);
+  color: var(--cream);
+}
+.tr-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  transform-origin: 100% 0;
+  transition:
+    grid-template-rows 0.34s var(--ease-out),
+    opacity 0.2s ease,
+    visibility 0s linear 0.34s;
+}
+.tr-panel[data-open="true"] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+.tr-clip {
+  min-height: 0;
+  overflow: hidden;
+}
+.tr-card {
+  display: grid;
+  gap: 2px;
+  margin: 24px 0 12px;
+  padding: 9px 14px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 1.2px var(--parchment-edge);
+  transform-origin: 100% 0;
+  transform: translateY(-6px) scale(0.97);
+  transition: transform 0.34s var(--ease-out);
+}
+.tr-panel[data-open="true"] .tr-card {
+  transform: none;
+}
+.tr-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-soft);
+}
+.tr-text {
+  margin: 0;
+  max-height: 4.5em;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.tr-text:empty::before {
+  content: "Belum ada suara.";
+  color: var(--ink-soft);
+  font-style: italic;
+}
+/* The run summary and the finished sheet carry their own transcripts. */
+.parchment[data-state="summary"] .tr-btn,
+.parchment[data-state="summary"] .tr-panel {
+  display: none;
+}
+/* In a timed challenge the time bar runs along the top: keep it clear of the icon. */
+.parchment[data-challenge="true"] .timer {
+  right: 56px;
 }
 
 .controls {
@@ -1349,13 +1452,6 @@ dialog {
 }
 .hint:empty {
   display: none;
-}
-/* A long transcript never pushes the result off screen; the full text is under Detail teknis. */
-.parchment[data-state="result"] .heard {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 /* After a reading, the result block carries the actions. */
 .parchment[data-state="result"] .controls,
@@ -2587,8 +2683,12 @@ dialog h2 {
   .sentence {
     font-size: clamp(22px, 6.4vw, 30px);
   }
-  .heard {
-    font-size: 13.5px;
+  .tr-card {
+    margin-top: 22px;
+    padding: 8px 12px 9px;
+  }
+  .tr-text {
+    font-size: 14.5px;
   }
   .hint {
     font-size: 13px;
@@ -2822,10 +2922,16 @@ dialog h2 {
     font-size: clamp(19px, 3.4vw, 26px);
     line-height: 1.4;
   }
-  .heard {
-    min-height: 1.3em;
-    margin-top: 2px;
-    font-size: 12.5px;
+  .tr-btn {
+    top: 8px;
+    right: 8px;
+  }
+  .tr-card {
+    margin-top: 14px;
+  }
+  .tr-text {
+    max-height: 3em;
+    font-size: 13.5px;
   }
   .controls {
     margin-top: 4px;
@@ -3112,5 +3218,26 @@ dialog h2 {
   .me-num {
     font-size: 10.5px;
     min-width: 0;
+  }
+}
+
+/* Reduced motion: the transcript panel fades instead of growing. */
+@media (prefers-reduced-motion: reduce) {
+  .tr-panel {
+    grid-template-rows: 1fr;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+  }
+  .tr-panel[data-open="true"] {
+    transition-delay: 0s;
+  }
+  .tr-panel:not([data-open="true"]) {
+    position: absolute;
+    pointer-events: none;
+  }
+  .tr-card {
+    transform: none;
+    transition: none;
   }
 }

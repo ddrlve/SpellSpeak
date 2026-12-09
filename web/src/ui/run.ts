@@ -18,6 +18,7 @@ import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, fill, h, icon } from "./dom";
 import { mapScreen, selectChapter, stars } from "./map";
 import { openPractice } from "./practice";
+import { transcriptBox } from "./transcript";
 import { explain, muteButton, readingScreen, TURN_SECONDS } from "./reading";
 
 type State = "waiting" | "listening" | "casting" | "paused" | "summary";
@@ -225,14 +226,14 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   );
   const spellHead = h("p.spell-head");
   const sentenceBox = h("div.sentence-box");
-  const heard = h("p.heard", { "aria-live": "polite" });
+  const tr = transcriptBox();
   const meter = h("div.meter", { "aria-hidden": "true" }, ...Array.from({ length: 7 }, () => h("i")));
   const action = h("button.btn.btn-primary.btn-cast", { type: "button" });
   const hint = h("p.hint");
   // The pause is a modal over the dimmed battle: the scene and the sheet stay as they are.
   const pausePanel = h("dialog.pause-panel", { "aria-labelledby": "pause-title" }) as HTMLDialogElement;
   const summaryBox = h("div.run-summary", { hidden: true });
-  const parchment = h("div.parchment.run-sheet", {}, track, spellHead, sentenceBox, heard, h("div.controls", {}, meter, action), hint, summaryBox);
+  const parchment = h("div.parchment.run-sheet", {}, tr.button, track, tr.panel, spellHead, sentenceBox, h("div.controls", {}, meter, action), hint, summaryBox);
   const pauseBtn = h("button.btn.btn-ghost", { type: "button" });
 
   const paint = () => {
@@ -273,7 +274,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     });
     clear(sentenceBox);
     sentenceBox.append(sentence);
-    heard.textContent = "";
+    tr.set("");
     clear(where);
     where.append(h("span.where-title", {}, chapter.title), ` Mantra ${at + 1} dari ${order.length}`);
     [...track.children].forEach((pip, k) => pip.classList.toggle("now", k === at));
@@ -297,7 +298,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       lastCursor = live.cursor;
       lastAdvanceAt = performance.now();
     }
-    heard.textContent = text ? `Terdengar: ${text}` : "";
+    tr.set(text);
   };
 
   const paintFinal = (a: FinalAlignment) => {

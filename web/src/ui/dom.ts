@@ -30,7 +30,7 @@ export function fill(el: Element, ...children: Child[]): void {
 }
 
 /** Small inline icons, drawn with currentColor. */
-export function icon(name: "back" | "mic" | "speaker" | "mute" | "gear" | "flame" | "star" | "lock" | "play" | "download" | "bolt" | "pause" | "shield"): SVGSVGElement {
+export function icon(name: "back" | "mic" | "speaker" | "mute" | "gear" | "flame" | "star" | "lock" | "play" | "download" | "bolt" | "pause" | "shield" | "captions"): SVGSVGElement {
   const paths: Record<string, string> = {
     back: "M15 5 8 12l7 7",
     mic: "M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3Zm-6 8a6 6 0 0 0 12 0M12 18v3",
@@ -45,6 +45,7 @@ export function icon(name: "back" | "mic" | "speaker" | "mute" | "gear" | "flame
     bolt: "M13 2 4 14h7l-1 8 9-12h-7l1-8Z",
     pause: "M9 5v14M15 5v14",
     shield: "M12 3 19 6v5c0 4.6-3 8.2-7 10-4-1.8-7-5.4-7-10V6l7-3Z",
+    captions: "M4 6h16v12H4V6Zm4 4h5m-5 4h8",
   };
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");

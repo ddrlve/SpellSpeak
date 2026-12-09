@@ -18,6 +18,7 @@ import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, h, icon } from "./dom";
 import { mapScreen, stars } from "./map";
 import { openPractice } from "./practice";
+import { transcriptBox } from "./transcript";
 
 type State = "ready" | "listening" | "scoring" | "casting" | "result";
 
@@ -76,7 +77,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     sentence.append(s, " ");
   });
 
-  const heard = h("p.heard", { "aria-live": "polite" }, "");
+  const tr = transcriptBox();
   const meter = h("div.meter", { "aria-hidden": "true" }, ...Array.from({ length: 7 }, () => h("i")));
   const action = h("button.btn.btn-primary.btn-cast", { type: "button" });
   const hint = h("p.hint", {}, "");
@@ -89,7 +90,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     h("span.spell-kind", { dataset: { kind: spell.kind } }, KIND_LABEL[spell.kind]),
     h("span.spell-effect", {}, spell.effect),
   );
-  const parchment = h("div.parchment", {}, timerBar, spellHead, sentence, heard, h("div.controls", {}, meter, action), hint, result);
+  const parchment = h("div.parchment", {}, tr.button, timerBar, tr.panel, spellHead, sentence, h("div.controls", {}, meter, action), hint, result);
 
   const setAction = () => {
     clear(action);
@@ -121,7 +122,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       lastCursor = live.cursor;
       lastAdvanceAt = performance.now();
     }
-    heard.textContent = text ? `Terdengar: ${text}` : "";
+    tr.set(text);
   };
 
   const setLevel = (level: number) => {
@@ -150,7 +151,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
       : "Bacalah mantra dengan suara jelas. Aku berhenti sendiri saat kamu selesai.";
     spans.forEach((s) => s.classList.remove("lit", "here", "ignite", "miss", "sub"));
     spans[0]?.classList.add("here");
-    heard.textContent = "";
+    tr.set("");
     if (!app.stage.hasGhoul()) void app.stage.summonGhoul(ghoulIndex);
     app.stage.beginSpell();
     app.stage.setListening(true);
