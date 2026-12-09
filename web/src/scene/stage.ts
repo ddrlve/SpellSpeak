@@ -372,14 +372,11 @@ export class Stage {
       const band = ((this.area.bottom - this.area.top) / h) * 2 * half;
       scale = THREE.MathUtils.clamp(band / 2.75, 0.45, 1.05);
     }
-<<<<<<< ours
     // On a tall narrow screen the height is not the limit, the width is: keep the witch and the
     // ghoul small enough that there is open ground between them for spells and attacks.
     if (portrait && mode === "battle") scale = Math.min(scale, this.visW * 0.145);
-=======
     let catX = cfg.catX;
     if (mode === "title" && this.companionLimit !== null) ({ catX, scale } = this.fitBesideText(catX, scale));
->>>>>>> theirs
     this.actorScale = scale;
     gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut" });
     // overwrite: a refit (title text measured, friends added) can come while the mode's own move is still running.
