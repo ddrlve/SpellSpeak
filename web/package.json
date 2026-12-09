@@ -13,6 +13,7 @@
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
     "@fontsource/grandstander": "^5.3.0",
+    "@fontsource/mystery-quest": "^5.3.1",
     "gsap": "^3.15.1",
     "onnxruntime-web": "^1.31.1",
     "three": "^0.187.0"

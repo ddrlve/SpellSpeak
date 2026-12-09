@@ -1,6 +1,7 @@
 import "@fontsource/atkinson-hyperlegible/400.css";
 import "@fontsource/atkinson-hyperlegible/700.css";
 import "@fontsource/grandstander/800.css";
+import "@fontsource/mystery-quest/400.css";
 import "./styles.css";
 import { app } from "./app";
 import { sfx } from "./game/sfx";

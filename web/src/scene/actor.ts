@@ -56,6 +56,7 @@ uniform vec3 uLid;
 uniform vec3 uGlowColor;
 uniform float uGlow;
 uniform float uClip;
+uniform float uGroundCut;
 varying vec2 vUv;
 
 /* Closes an eyelid from the top over one eye ellipse. */
@@ -84,7 +85,8 @@ void main() {
   // Sinking into the ground (whirlpool): hide what is below the surface.
   if (vUv.y < uClip) discard;
   // The art has a pale ground ellipse under the feet; the scene draws its own shadow.
-  if (vUv.y < 0.075 && dot(c.rgb, vec3(0.299, 0.587, 0.114)) > 0.34) discard;
+  // Pale-furred friends (bunny, fox) turn it off, or their feet would vanish.
+  if (uGroundCut > 0.5 && vUv.y < 0.075 && dot(c.rgb, vec3(0.299, 0.587, 0.114)) > 0.34) discard;
   c.rgb = eyelid(eyelid(c.rgb, uEyeA), uEyeB);
   float shade = mix(0.8, 1.06, smoothstep(0.0, 1.0, vUv.y));
   vec3 col = c.rgb * uTint * shade;
@@ -106,6 +108,8 @@ export interface ActorOptions {
   breath?: number;
   hover?: number;
   phase?: number;
+  /** Drop the pale ground ellipse painted under the feet (default on); off for art with pale feet. */
+  groundCut?: boolean;
 }
 
 export class Actor {
@@ -138,7 +142,7 @@ export class Actor {
   private blinkFrom = -1;
 
   constructor(texture: THREE.Texture, shadowTex: THREE.Texture, opts: ActorOptions) {
-    this.opts = { sway: 0.04, breath: 0.018, hover: 0, phase: Math.random() * 6, ...opts };
+    this.opts = { sway: 0.04, breath: 0.018, hover: 0, phase: Math.random() * 6, groundCut: true, ...opts };
     this.material = new THREE.ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -165,6 +169,7 @@ export class Actor {
         uGlowColor: { value: new THREE.Color(0, 0, 0) },
         uGlow: { value: 0 },
         uClip: { value: 0 },
+        uGroundCut: { value: this.opts.groundCut ? 1 : 0 },
       },
     });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, 36, 36).translate(0, 0.5, 0), this.material);

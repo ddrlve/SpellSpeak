@@ -65,6 +65,7 @@ export function titleScreen(root: HTMLElement): () => void {
   secondary?.addEventListener("click", () => go("map", secondary));
 
   const heroSpace = h("div.hero-space", { "aria-hidden": "true" });
+  let logo!: HTMLElement, tagline!: HTMLElement, actions!: HTMLElement, foot!: HTMLElement;
 
   root.append(
     h(
@@ -82,17 +83,17 @@ export function titleScreen(root: HTMLElement): () => void {
       "section.title",
       { "aria-labelledby": "game-title" },
       h("h1#game-title.visually-hidden", {}, "SpellSpeak"),
-      h("img.logo", { src: `${import.meta.env.BASE_URL}assets/title.png`, alt: "SpellSpeak", width: 766, height: 220 }),
-      h("p.tagline", {}, "Baca mantra dalam bahasa Inggris. Setiap kata yang terdengar jelas menjadi sihir."),
+      (logo = h("p.logo", { "aria-hidden": "true" }, h("span", {}, "Spell"), h("span", {}, "Speak"))),
+      (tagline = h("p.tagline", {}, "Baca mantra dalam bahasa Inggris. Setiap kata yang terdengar jelas menjadi sihir.")),
       heroSpace,
-      h(
+      (actions = h(
         "div.title-actions",
         {},
         primary,
         secondary,
         resumable ? h("p.continue-note", {}, `${CHAPTERS[next].title}, level ${CHAPTERS[next].level}`) : null,
         err,
-      ),
+      )),
       played
         ? null
         : h(
@@ -102,12 +103,12 @@ export function titleScreen(root: HTMLElement): () => void {
             h("li", {}, icon("star"), h("span", {}, "Kata yang jelas menyala jadi sihir")),
             h("li", {}, icon("bolt"), h("span", {}, "Kalahkan hantu sampai level selesai")),
           ),
-      h(
+      (foot = h(
         "div.title-foot",
         {},
         loader,
         h("p.pill.privacy", { title: "Pengenalan suara berjalan di perangkat ini" }, icon("lock"), "Suara tidak dikirim ke server"),
-      ),
+      )),
     ),
   );
 
@@ -134,8 +135,26 @@ export function titleScreen(root: HTMLElement): () => void {
     const top = parent.offsetTop + heroSpace.offsetTop;
     return { top, bottom: top + heroSpace.offsetHeight };
   }, [heroSpace, root]);
+  // Side-by-side layout: keep the wizard and friends from standing under the text.
+  const textParts = [logo, tagline, actions, foot];
+  let limitFrame = 0;
+  const updateLimit = () => {
+    cancelAnimationFrame(limitFrame);
+    limitFrame = requestAnimationFrame(() => {
+      const left = Math.min(...textParts.map((el) => el.getBoundingClientRect().left));
+      app.stage.setCompanionLimit(left > window.innerWidth * 0.3 ? Math.round(left - 12) : null);
+    });
+  };
+  const limitRo = new ResizeObserver(updateLimit);
+  textParts.forEach((el) => limitRo.observe(el));
+  window.addEventListener("resize", updateLimit);
+  updateLimit();
   return () => {
     off();
     offArea();
+    cancelAnimationFrame(limitFrame);
+    limitRo.disconnect();
+    window.removeEventListener("resize", updateLimit);
+    app.stage.setCompanionLimit(null);
   };
 }

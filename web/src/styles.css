@@ -3,9 +3,11 @@
  * white type over a painted scene, translucent sage pills with blur, one warm
  * white pill for the main action, parchment for reading. Reading text uses
  * Atkinson Hyperlegible; Grandstander is only for titles and buttons.
+ * Mystery Quest (curly storybook swash) is only for the SPELLSPEAK logo.
  */
 :root {
   --font-display: "Grandstander", "Trebuchet MS", system-ui, sans-serif;
+  --font-logo: "Mystery Quest", "Grandstander", serif;
   --font-body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
 
   --forest: #0f2a20;
@@ -277,13 +279,115 @@ dialog {
   width: min(560px, 46vw);
   transform: translateY(-46%);
   text-align: center;
+  container-type: inline-size;
 }
 .logo {
+  position: relative;
   display: block;
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 0 24px rgba(255, 214, 120, 0.45));
-  animation: unblur 1.1s var(--ease-out) 0.15s both;
+  margin: 0 0 0.2em;
+  font-family: var(--font-logo);
+  font-weight: 400;
+  font-size: min(27cqi, 128px);
+  line-height: 0.92;
+  white-space: nowrap;
+  /* Mint with a band of firefly gold that sweeps across the letters. */
+  background: linear-gradient(
+      100deg,
+      #e9fff0 0%,
+      #b8f0cc 22%,
+      #f4fff6 36%,
+      #ffe9a3 44%,
+      #ffd36e 48%,
+      #fff6d6 53%,
+      #c4f5d4 64%,
+      #e9fff0 100%
+    )
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 1px rgba(15, 42, 32, 0.7)) drop-shadow(0 0 10px rgba(140, 236, 180, 0.55))
+    drop-shadow(0 0 28px rgba(96, 210, 150, 0.4));
+  user-select: none;
+  animation:
+    unblur 1.1s var(--ease-out) 0.15s both,
+    logo-shimmer 5.5s ease-in-out 1.2s infinite,
+    logo-float 6s ease-in-out 1.3s infinite,
+    logo-glow 3.2s ease-in-out 1.3s infinite;
+}
+/* Stacked like a storybook cover: Spell up and left, Speak down and right. */
+.logo span {
+  display: block;
+}
+.logo span:first-child {
+  transform: translateX(-0.5em);
+}
+.logo span:last-child {
+  transform: translateX(0.5em);
+}
+/* Twinkling sparks around the logo: two layers of star sprites that blink in turn. */
+.logo::before,
+.logo::after {
+  content: "";
+  position: absolute;
+  inset: -12% -4% -8%;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 0 4px rgba(255, 211, 110, 0.9));
+  animation: logo-twinkle 2.6s ease-in-out infinite;
+}
+.logo::before {
+  --spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23fff1b8' d='M10 0c.9 5.6 4.4 9.1 10 10-5.6.9-9.1 4.4-10 10-.9-5.6-4.4-9.1-10-10C5.6 9.1 9.1 5.6 10 0z'/%3E%3C/svg%3E");
+  background-image: var(--spark), var(--spark), var(--spark), var(--spark);
+  background-size: 0.2em 0.2em, 0.12em 0.12em, 0.16em 0.16em, 0.1em 0.1em;
+  background-position: 1% 18%, 38% 2%, 97% 8%, 70% 96%;
+}
+.logo::after {
+  --spark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath fill='%23d6ffe4' d='M10 0c.9 5.6 4.4 9.1 10 10-5.6.9-9.1 4.4-10 10-.9-5.6-4.4-9.1-10-10C5.6 9.1 9.1 5.6 10 0z'/%3E%3C/svg%3E");
+  background-image: var(--spark), var(--spark), var(--spark), var(--spark);
+  background-size: 0.12em 0.12em, 0.18em 0.18em, 0.1em 0.1em, 0.14em 0.14em;
+  background-position: 14% 92%, 58% 0%, 86% 70%, 24% 6%;
+  animation-delay: 1.3s;
+}
+@keyframes logo-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  55%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+@keyframes logo-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@keyframes logo-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 1px 1px rgba(15, 42, 32, 0.7)) drop-shadow(0 0 10px rgba(140, 236, 180, 0.55))
+      drop-shadow(0 0 28px rgba(96, 210, 150, 0.4));
+  }
+  50% {
+    filter: drop-shadow(0 1px 1px rgba(15, 42, 32, 0.7)) drop-shadow(0 0 14px rgba(170, 250, 200, 0.8))
+      drop-shadow(0 0 40px rgba(255, 211, 110, 0.4));
+  }
+}
+@keyframes logo-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .tagline {
   margin: 4px auto 28px;
@@ -2235,7 +2339,7 @@ dialog h2 {
     padding: max(66px, calc(env(safe-area-inset-top) + 58px)) 18px max(14px, env(safe-area-inset-bottom));
   }
   .logo {
-    width: min(330px, 88%);
+    font-size: min(24cqi, 104px);
   }
   .tagline {
     margin: 0 auto;
@@ -2546,7 +2650,7 @@ dialog h2 {
     transform: translateY(-50%);
   }
   .logo {
-    width: min(300px, 80%);
+    font-size: min(17cqi, 60px);
     margin: 0 auto;
   }
   .tagline {
@@ -2767,6 +2871,10 @@ dialog h2 {
 
 /* Reduced motion: fewer and gentler, not zero. Fades and colour stay; movement goes. */
 @media (prefers-reduced-motion: reduce) {
+  .logo::before,
+  .logo::after {
+    animation: none;
+  }
   .screen,
   .logo,
   .tagline,

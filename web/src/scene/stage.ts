@@ -50,8 +50,14 @@ const MINT = new THREE.Color("#b8ffe1");
 const ASSET = (name: string) => `${import.meta.env.BASE_URL}assets/${name}`;
 
 /** Where the freed friends stand, from the wizard (world units, before scaling). */
-const COMPANION_X = { bunny: 1.5, fox: -1.5 } as const;
-const COMPANION_Z = { bunny: -0.7, fox: -0.9 } as const;
+const COMPANION_X = { bunny: 1.35, fox: -1.85 } as const;
+const COMPANION_Z = { bunny: -0.8, fox: -0.8 } as const;
+/**
+ * Sprite height of a friend standing by the wizard (the wizard is 2.5). Both friend
+ * sprites are cropped tight and their heads are about as wide at the same height,
+ * so they share one height; they also share one depth so neither looks smaller.
+ */
+const COMPANION_HEIGHT = 1.95;
 
 export class Stage {
   private readonly renderer: THREE.WebGLRenderer;
@@ -98,6 +104,8 @@ export class Stage {
   private catHome = new THREE.Vector3();
   /** Free vertical band (CSS px) the characters must stand in, on small screens. */
   private area: { top: number; bottom: number } | null = null;
+  /** Screen x (px) the wizard and friends must stay left of, so they do not stand under the title text; null: no limit. */
+  private companionLimit: number | null = null;
   private actorScale = 1;
   private ghoulHome = new THREE.Vector3();
   private caster!: Caster;
@@ -348,7 +356,8 @@ export class Stage {
     const portrait = this.camera.aspect < 0.9;
     const cfg = {
       title: { catX: portrait ? 0 : -this.visW * 0.18, y: 1.9, lookY: portrait ? 1.0 : 1.35 },
-      map: { catX: -this.visW * 0.3, y: 2.3, lookY: 2.1 },
+      // Wizard and friends centred in the free space left of the level panel.
+      map: { catX: -this.visW * 0.21, y: 2.3, lookY: 2.1 },
       battle: { catX: this.catHome.x, y: 1.7, lookY: portrait ? 0.4 : 0.75 },
     }[mode];
     let { y, lookY } = cfg;
@@ -363,18 +372,46 @@ export class Stage {
       const band = ((this.area.bottom - this.area.top) / h) * 2 * half;
       scale = THREE.MathUtils.clamp(band / 2.75, 0.45, 1.05);
     }
+<<<<<<< ours
     // On a tall narrow screen the height is not the limit, the width is: keep the witch and the
     // ghoul small enough that there is open ground between them for spells and attacks.
     if (portrait && mode === "battle") scale = Math.min(scale, this.visW * 0.145);
+=======
+    let catX = cfg.catX;
+    if (mode === "title" && this.companionLimit !== null) ({ catX, scale } = this.fitBesideText(catX, scale));
+>>>>>>> theirs
     this.actorScale = scale;
     gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut" });
-    gsap.to(this.cat.root.position, { x: cfg.catX, duration: seconds, ease: "power2.inOut" });
+    // overwrite: a refit (title text measured, friends added) can come while the mode's own move is still running.
+    gsap.to(this.cat.root.position, { x: catX, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
     for (const a of [this.cat, this.ghoul, this.friend])
-      if (a) gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut" });
+      if (a) gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
     gsap.to(this.ring.scale, { x: 2.6 * scale, y: 2.6 * scale, duration: seconds });
     if (this.ghoul) gsap.to(this.ghoul.root.position, { x: this.ghoulHome.x, duration: seconds, ease: "power2.inOut" });
-    this.catTargetX = cfg.catX;
-    this.placeCompanions(cfg.catX, scale, seconds);
+    this.catTargetX = catX;
+    this.placeCompanions(catX, scale, seconds);
+  }
+
+  /**
+   * Title screen with the text on the right: fit the wizard and the friends, as one
+   * group, between the left edge and the text. Slide the group left first; shrink it
+   * only when sliding is not enough. Measured at the wizard's depth (the friends stand
+   * a bit behind, so they come out slightly narrower: a small safety margin).
+   */
+  private fitBesideText(catX: number, scale: number): { catX: number; scale: number } {
+    const halfW = this.visW / 2;
+    const limitX = ((this.companionLimit! / window.innerWidth) * 2 - 1) * halfW;
+    const leftX = -halfW + 0.15;
+    const catHalf = this.cat.width / 2;
+    const bunny = this.companions.get("bunny");
+    const fox = this.companions.get("fox");
+    const right = Math.max(catHalf, bunny ? COMPANION_X.bunny + bunny.width / 2 : 0);
+    const left = Math.max(catHalf, fox ? -COMPANION_X.fox + fox.width / 2 : 0);
+    const room = limitX - leftX;
+    if (room <= 0) return { catX, scale };
+    scale = Math.max(0.55, Math.min(scale, room / (left + right)));
+    catX = Math.max(Math.min(catX, limitX - right * scale), leftX + left * scale);
+    return { catX, scale };
   }
 
   /** Friends side by side with the wizard, slightly behind; not in battle, where the ghoul needs the room. */
@@ -382,7 +419,13 @@ export class Stage {
     const show = this.mode !== "battle";
     for (const [kind, a] of this.companions) {
       gsap.killTweensOf(a.root.position);
-      gsap.to(a.root.position, { x: catX + COMPANION_X[kind] * scale, duration: seconds, ease: "power2.inOut" });
+      // Keep the whole friend on screen: on a narrow (phone) screen they tuck in behind the wizard.
+      const edge = ((this.visW / 2) * (this.rig.z - COMPANION_Z[kind])) / this.rig.z - (a.width / 2 + 0.1) * scale;
+      // Spacing is measured on screen at the wizard's depth; the friends stand a bit
+      // behind, so push their x out by the depth ratio to keep the same gap anywhere.
+      const depth = (this.rig.z - COMPANION_Z[kind]) / this.rig.z;
+      const x = THREE.MathUtils.clamp((catX + COMPANION_X[kind] * scale) * depth, -edge, edge);
+      gsap.to(a.root.position, { x, duration: seconds, ease: "power2.inOut" });
       gsap.to(a.root.scale, { x: scale, y: scale, z: scale, duration: seconds, ease: "power2.inOut" });
       gsap.to(a, { opacity: show ? 1 : 0, duration: show ? 0.6 : 0.3 });
     }
@@ -398,7 +441,7 @@ export class Stage {
       }
     for (const kind of kinds) {
       if (this.companions.has(kind)) continue;
-      const a = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.55, sway: 0.03, breath: 0.03, phase: kind === "fox" ? 1.7 : 0.6 });
+      const a = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: COMPANION_HEIGHT, sway: 0.03, breath: 0.03, groundCut: false, phase: kind === "fox" ? 1.7 : 0.6 });
       a.root.position.set(this.catTargetX + COMPANION_X[kind] * this.actorScale, 0, COMPANION_Z[kind]);
       a.material.uniforms.uTint.value.set(this.actorTint);
       a.root.scale.setScalar(this.actorScale);
@@ -413,7 +456,8 @@ export class Stage {
         .to(a, { lift: 0, squash: 0.12, duration: 0.22, ease: "power2.in" })
         .to(a, { squash: 0, duration: 0.25, ease: "back.out(3)" });
     }
-    this.placeCompanions(this.catTargetX, this.actorScale, 1.1);
+    // The group changed: refit it (the title screen fits wizard and friends together).
+    this.applyMode(this.mode, 1.1);
   }
 
   /** Tell the stage which part of a small screen is not covered by UI (null: default framing). */
@@ -421,6 +465,13 @@ export class Stage {
     const same = this.area?.top === area?.top && this.area?.bottom === area?.bottom;
     if (same) return;
     this.area = area;
+    if (this.cat) this.applyMode(this.mode, 0.6);
+  }
+
+  /** Keep the wizard and friends left of this screen x (px), where the title text starts; null lifts the limit. */
+  setCompanionLimit(px: number | null): void {
+    if (px === this.companionLimit) return;
+    this.companionLimit = px;
     if (this.cat) this.applyMode(this.mode, 0.6);
   }
 
@@ -729,7 +780,7 @@ export class Stage {
 
   async freeFriend(kind: "bunny" | "fox"): Promise<void> {
     this.removeActor(this.friend);
-    const f = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.7, sway: 0.03, breath: 0.03 });
+    const f = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: 1.7, sway: 0.03, breath: 0.03, groundCut: false });
     f.root.position.copy(this.ghoulHome);
     f.material.uniforms.uTint.value.set(this.actorTint);
     f.root.scale.setScalar(this.actorScale);
