@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:asr": "tsx tools/check_asr.ts"
+    "check:asr": "tsx tools/check_asr.ts",
+    "eval:hotwords": "tsx tools/eval_hotwords.ts"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.0",

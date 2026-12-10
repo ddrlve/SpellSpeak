@@ -158,6 +158,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     setAction();
     turn = listen(app.asr, app.source, {
       maxSeconds: TURN_SECONDS(ref.length),
+      hotwords: ref,
       silenceFrames: 40,
       noSpeechSeconds: 10,
       onPartial: (p) => paintLive(p.text),

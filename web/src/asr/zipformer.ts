@@ -10,6 +10,7 @@
  */
 import type * as Ort from "onnxruntime-web";
 import { NUM_BINS, OnlineFbank, SAMPLE_RATE } from "./fbank";
+import { ContextGraph, type ContextState } from "./hotwords";
 
 const BLANK = 0;
 const UNK = 2;
@@ -28,6 +29,19 @@ export interface ModelShape {
 
 /** sherpa-onnx-streaming-zipformer-en-2023-06-26, the model used before. */
 export const LIBRISPEECH_SHAPE: ModelShape = { chunkFrames: 45, chunkShift: 32, tailSeconds: 0.3 };
+
+/**
+ * Search options for one stream. With no hotwords the stream uses plain greedy
+ * search, exactly as before.
+ */
+export interface StreamOptions {
+  /** Words or phrases to favour, for example the words of the line on screen. */
+  hotwords?: string[];
+  /** Bonus per matched letter of a hotword (log-probability units). */
+  hotwordScore?: number;
+  /** Hypotheses kept per frame; 1 is greedy search with the bonus. */
+  beam?: number;
+}
 
 export interface ModelBytes {
   encoder: Uint8Array;
@@ -84,8 +98,8 @@ export class Zipformer {
     return new Zipformer(ort, encoder, decoder, joiner, pieces, shape);
   }
 
-  createStream(): ZipformerStream {
-    return new ZipformerStream(this);
+  createStream(opts: StreamOptions = {}): ZipformerStream {
+    return new ZipformerStream(this, opts);
   }
 
   /** @internal */
@@ -128,6 +142,37 @@ export class Zipformer {
     return out.logit.data as Float32Array;
   }
 
+  /** @internal Decoder output for several contexts, one row of `dim` each. */
+  async runDecoderBatch(contexts: number[][]): Promise<Float32Array[]> {
+    const y = new this.ort.Tensor("int64", BigInt64Array.from(contexts.flat().map((t) => BigInt(t))), [contexts.length, CONTEXT]);
+    const data = (await this.decoder.run({ y })).decoder_out.data as Float32Array;
+    const dim = data.length / contexts.length;
+    return contexts.map((_, i) => data.slice(i * dim, (i + 1) * dim));
+  }
+
+  /** @internal Joiner for one encoder frame against several decoder outputs. */
+  async runJoinerBatch(enc: Float32Array, decs: Float32Array[]): Promise<Float32Array[]> {
+    const n = decs.length;
+    const e = new Float32Array(n * enc.length);
+    const d = new Float32Array(n * decs[0].length);
+    for (let i = 0; i < n; i++) {
+      e.set(enc, i * enc.length);
+      d.set(decs[i], i * decs[0].length);
+    }
+    const out = await this.joiner.run({
+      encoder_out: new this.ort.Tensor("float32", e, [n, enc.length]),
+      decoder_out: new this.ort.Tensor("float32", d, [n, decs[0].length]),
+    });
+    const data = out.logit.data as Float32Array;
+    const v = data.length / n;
+    return decs.map((_, i) => data.slice(i * v, (i + 1) * v));
+  }
+
+  /** @internal Text of a piece, with the word marker as a space. */
+  pieceText(id: number): string {
+    return this.piece(id).replace(/▁/g, " ").toLowerCase();
+  }
+
   /** @internal */
   piece(id: number): string {
     return this.pieces[id] ?? "";
@@ -146,10 +191,19 @@ export class ZipformerStream {
   private finished = false;
   private busy: Promise<void> = Promise.resolve();
   private readonly model: Zipformer;
+  private readonly graph: ContextGraph | null;
+  private readonly beam: number;
+  private hyps: Hyp[] = [];
+  private readonly decCache = new Map<string, Float32Array>();
 
-  constructor(model: Zipformer) {
+  constructor(model: Zipformer, opts: StreamOptions = {}) {
     this.model = model;
     this.states = model.zeroStates();
+    const words = opts.hotwords?.filter((w) => w.trim()) ?? [];
+    // Beam search also runs with an empty graph when only `beam` is given.
+    this.graph = words.length || opts.beam ? new ContextGraph(words, opts.hotwordScore ?? 0.5) : null;
+    this.beam = opts.beam ?? 4;
+    if (this.graph) this.hyps = [{ tokens: [], context: [-1, BLANK], logp: 0, bonus: 0, ctx: this.graph.root, trailing: 0 }];
   }
 
   /** Queue 16 kHz float samples and decode every chunk that is ready. */
@@ -169,6 +223,15 @@ export class ZipformerStream {
   }
 
   result(): AsrResult {
+    if (this.graph) {
+      const g = this.graph;
+      const final = this.finished;
+      const rank = (h: Hyp) => h.logp + h.bonus + (final ? g.finalize(h.ctx) : 0);
+      const best = this.hyps.reduce((a, b) => (rank(b) > rank(a) ? b : a));
+      this.tokens.length = 0;
+      this.tokens.push(...best.tokens);
+      this.trailingBlank = best.trailing;
+    }
     const text = this.tokens
       .map((t) => this.model.piece(t))
       .join("")
@@ -193,8 +256,63 @@ export class ZipformerStream {
       const { encoderOut, states } = await this.model.runEncoder(x, this.states);
       this.states = states;
       this.processed += chunkShift;
-      await this.greedy(encoderOut);
+      if (this.graph) await this.biasedSearch(encoderOut);
+      else await this.greedy(encoderOut);
     }
+  }
+
+  /**
+   * Modified beam search (at most one token per frame) with the hotword bonus,
+   * as in sherpa-onnx. For each hypothesis the best few tokens by acoustic
+   * score get the bonus added, then the best `beam` of all are kept.
+   */
+  private async biasedSearch(encoderOut: Ort.Tensor): Promise<void> {
+    const g = this.graph!;
+    const [, frames, dim] = encoderOut.dims as number[];
+    const data = encoderOut.data as Float32Array;
+    const perHyp = this.beam + 4;
+    for (let t = 0; t < frames; t++) {
+      const missing = [...new Set(this.hyps.map((h) => key(h.context)))].filter((k) => !this.decCache.has(k));
+      if (missing.length) {
+        const outs = await this.model.runDecoderBatch(missing.map((k) => k.split(",").map(Number)));
+        missing.forEach((k, i) => this.decCache.set(k, outs[i]));
+      }
+      const logits = await this.model.runJoinerBatch(
+        data.slice(t * dim, (t + 1) * dim),
+        this.hyps.map((h) => this.decCache.get(key(h.context))!),
+      );
+      const next = new Map<string, Hyp>();
+      const cands: Hyp[] = [];
+      this.hyps.forEach((h, i) => {
+        const lp = logSoftmax(logits[i]);
+        cands.push({ ...h, logp: h.logp + lp[BLANK], trailing: h.trailing + 1 });
+        for (const k of topK(lp, perHyp)) {
+          if (k === BLANK || k === UNK) continue;
+          const { bonus, state } = g.forward(h.ctx, this.model.pieceText(k));
+          cands.push({
+            tokens: [...h.tokens, k],
+            context: [h.context[1], k],
+            logp: h.logp + lp[k],
+            bonus: h.bonus + bonus,
+            ctx: state,
+            trailing: 0,
+          });
+        }
+      });
+      cands.sort((a, b) => b.logp + b.bonus - (a.logp + a.bonus));
+      for (const c of cands) {
+        const k = c.tokens.join(",");
+        const old = next.get(k);
+        if (old) {
+          old.logp = logAdd(old.logp, c.logp);
+          continue;
+        }
+        if (next.size < this.beam) next.set(k, c);
+      }
+      this.hyps = [...next.values()];
+      this.encoderFrames++;
+    }
+    if (this.decCache.size > 512) this.decCache.clear();
   }
 
   private async greedy(encoderOut: Ort.Tensor): Promise<void> {
@@ -215,4 +333,46 @@ export class ZipformerStream {
       }
     }
   }
+}
+
+interface Hyp {
+  tokens: number[];
+  context: number[];
+  /** Acoustic log probability. */
+  logp: number;
+  /** Hotword bonus so far. */
+  bonus: number;
+  ctx: ContextState;
+  trailing: number;
+}
+
+const key = (c: number[]) => c.join(",");
+
+function logSoftmax(x: Float32Array): Float32Array {
+  let m = -Infinity;
+  for (const v of x) if (v > m) m = v;
+  let s = 0;
+  for (const v of x) s += Math.exp(v - m);
+  const z = m + Math.log(s);
+  return x.map((v) => v - z);
+}
+
+function topK(x: Float32Array, k: number): number[] {
+  const best: number[] = [];
+  for (let i = 0; i < x.length; i++) {
+    if (best.length < k || x[i] > x[best[best.length - 1]]) {
+      let j = best.length < k ? best.length : k - 1;
+      while (j > 0 && x[best[j - 1]] < x[i]) {
+        best[j] = best[j - 1];
+        j--;
+      }
+      best[j] = i;
+    }
+  }
+  return best;
+}
+
+function logAdd(a: number, b: number): number {
+  const m = Math.max(a, b);
+  return m + Math.log(Math.exp(a - m) + Math.exp(b - m));
 }
