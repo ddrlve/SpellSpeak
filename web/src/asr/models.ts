@@ -34,6 +34,17 @@ export const MODEL_SHAPE = {
   tailSeconds: 1.0,
 } as const;
 
+/**
+ * Hotword biasing for the spell lines (src/asr/hotwords.ts): beam search with
+ * a bonus per matched letter of the line's words. Measured on data/own with
+ * tools/eval_hotwords.ts (Dec 2026): 0.5 lowers WER (S01 words 44.6% -> 33.8%,
+ * S02 words 27.7% -> 15.4%, S02 spell lines 15.0% -> 10.7%) and only slightly
+ * raises how often a clip of "bad" comes out as a biased "bed" (S02 6 -> 9 of
+ * 62). 1.0 lowers WER much more (20.0% / 3.1% / 5.0%) but writes the biased
+ * minimal pair three times as often (S02 6 -> 21 of 62), so wrong words pass.
+ */
+export const HOTWORDS = { beam: 4, score: 0.5 } as const;
+
 export function modelBase(): string {
   const override = import.meta.env.VITE_MODEL_BASE as string | undefined;
   if (override) return override.endsWith("/") ? override : `${override}/`;

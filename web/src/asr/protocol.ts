@@ -2,7 +2,7 @@
 
 export type ToWorker =
   | { type: "load"; base: string }
-  | { type: "start" }
+  | { type: "start"; hotwords?: string[] }
   | { type: "audio"; samples: Float32Array; at: number }
   | { type: "finish" };
 

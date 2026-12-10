@@ -17,6 +17,17 @@ Hugging Face  model weights, pinned commit, downloaded once and kept in the Cach
 
 The browser model is the Kroko community streaming zipformer (`sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`, CC-BY-SA 4.0, [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), set in `src/asr/models.ts`. It replaced the LibriSpeech model the Python backend uses (`backend/jalur_a.py`). Its chunks are 1.28 s instead of 0.32 s, so the live text moves in bigger steps.
 
+Spell turns use hotword biasing (`src/asr/hotwords.ts`): beam search (4) gives a bonus to text that spells the words of the line on screen, set by `HOTWORDS` in `src/asr/models.ts`. Word practice stays unbiased, so a minimal pair is not pushed toward the asked word. Word error rate with the game's word matching (`npm run eval:hotwords`, Dec 2026):
+
+| Clips | Greedy, no bias | Beam 4 + bias 0.5 (in use) | Beam 4 + bias 1.0 |
+| --- | --- | --- | --- |
+| S01, 65 single words | 44.6% | 33.8% | 20.0% |
+| S02, 65 single words | 27.7% | 15.4% | 3.1% |
+| S02, 56 spell lines | 15.0% | 10.7% | 5.0% |
+| False accept: S02 word clip written as its biased minimal pair | 6 of 62 | 9 of 62 | 21 of 62 |
+
+Bias 1.0 lowers WER most but makes the decoder write the expected word when a minimal pair was said, so a misread word would pass. Compute goes up about 13% (RTF 0.109 to 0.123 in Node, 1 thread). Two speakers only; re-check with more.
+
 `npm run check:asr` proves the browser code gives the same transcripts as the Python pipeline on the reference clips in `tools/fixtures/reference.json` (made by `tools/make_reference.py`).
 
 ## Commands
@@ -27,6 +38,7 @@ The browser model is the Kroko community streaming zipformer (`sherpa-onnx-strea
 | `npm run dev` | Dev server on http://localhost:5173. Models are served from `../models` (run `python backend/download_models.py` once) |
 | `npm test` | Unit tests: fbank vs kaldi reference, word alignment and WER, resampler, content |
 | `npm run check:asr` | Browser ASR code in Node vs the Python transcripts. Exit code 1 on any difference |
+| `npm run eval:hotwords` | WER per speaker on `data/own` for greedy, beam and hotword settings, plus the false accept test. Edit `CONFIGS` in the script or pass it as JSON in the `CONFIGS` env var |
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run preview` | Serve the production build. Models come from Hugging Face, as on Vercel |
 | `node tools/e2e.mjs <url> <wav> <outDir> [msedge\|chrome] [full]` | Starts the level 1 run in a real browser with Chromium's fake mic fed from a WAV: result over the ghoul, next spell without a button, pause, locked spell list. `full` plays the whole run to the summary. Saves screenshots, prints console errors |
@@ -59,7 +71,7 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 
 | Path | Content |
 | --- | --- |
-| `src/asr/` | fbank, zipformer greedy decoder, worker, model download and cache |
+| `src/asr/` | fbank, zipformer decoder (greedy, or beam search with hotword biasing), worker, model download and cache |
 | `src/audio/` | Mic capture, AudioWorklet, resampler, WAV replay |
 | `src/reading/` | Live and final word alignment, WER |
 | `src/game/` | Spell book (`spells.ts`, 14 spells x 4 levels), content (levels, respellings, hints), level run rules (`run.ts`: order, HP, damage, summary), listening turn logic, progress and export, sounds, local example voice |
@@ -88,9 +100,9 @@ Then the final transcript is aligned with the scroll and each word is shown as c
 
 Modes:
 
-- **Level run** (main mode, `src/ui/run.ts`, rules in `src/game/run.ts`): a level is played as one run of all 14 spells with no button in between. The mic opens by itself for each spell; after the spell plays, the result (stars, clear words, the unclear words) floats over the ghoul next to its HP bar, then the next spell comes. A defense spell comes every third turn, when the ghoul strikes back (`RUN_ORDER`).
-  - Ghoul HP is 60. An attack hits by stars: 3 stars banishes the ghoul at once, 2 stars takes half of its full HP (30), 1 star a third (20), 0 stars (or a fizzle) nothing. A ghoul that survives an attack strikes the cat witch back. Defense spells do not change ghoul HP, and only a 3-star reading blocks every shard. A ghoul still standing after the last spell runs away.
-  - The cat witch has 100 HP for the whole run (bar under the top bar). Each turn she loses HP by the stars of the reading: at level 1, -12 / -8 / -5 / -0 for 0 / 1 / 2 / 3 stars; after an attack that is the ghoul striking back (none when the attack banishes it), after a defense spell the shards that got through. Every level above 1 adds 20% (rounded): level 2 is -14 / -10 / -6 / -0, level 3 -17 / -11 / -7 / -0, level 4 -19 / -13 / -8 / -0. The loss floats over the witch as a heart with the number. At 0 HP the run is lost: it ends right away, no stars are saved, and the summary offers "Coba lagi". Constants are in `src/game/run.ts` (`GHOUL_HP`, `HIT_BY_STARS`, `PLAYER_HP`, `PLAYER_HIT_BY_STARS`, `LEVEL_STEP`).
+- **Level run** (main mode, `src/ui/run.ts`, rules in `src/game/run.ts`): a level is played as one run of all 14 spells with no button in between. The mic opens by itself for each spell; after the spell plays, the result (stars, clear words, the unclear words) floats over the ghoul next to its HP bar, then the next spell comes. The order is two attacks, then one defense, repeated: A A D A A D A A D A A D A A (`RUN_ORDER`, the spell book on the map uses the same order).
+  - Ghoul HP is 60. An attack hits by stars: 3 stars banishes the ghoul at once, 2 stars takes half of its full HP (30), 1 star a third (20), 0 stars (or a fizzle) nothing. A ghoul that survives an attack does not strike back (see below). Defense spells do not change ghoul HP, and only a 3-star reading blocks every shard. A ghoul still standing after the last spell runs away.
+  - The cat witch has 100 HP for the whole run (bar under the top bar). Attacks are never answered: the ghoul only strikes on the 4 defense turns, and the shards that get through hurt her by the stars of the defense reading: at level 1, -30 / -20 / -10 / -0 for 0 / 1 / 2 / 3 stars. Every level above 1 adds 20% (rounded): level 2 is -36 / -24 / -12 / -0, level 3 -42 / -28 / -14 / -0, level 4 -48 / -32 / -16 / -0. So four 0-star defenses kill her at level 1 (on the 4th), and four 1-star defenses kill her from level 3 on. The loss floats over the witch as a heart with the number. At 0 HP the run is lost: it ends right away, no stars are saved, and the summary offers "Coba lagi". Constants are in `src/game/run.ts` (`GHOUL_HP`, `HIT_BY_STARS`, `PLAYER_HP`, `PLAYER_HIT_BY_STARS`, `LEVEL_STEP`).
   - No speech for 10 s, an ASR error, the Jeda button (or Esc), or hiding the tab pauses the run; the same spell starts over after "Lanjut".
   - Stars are saved only when the last spell has been read. The next level opens when the level before was played to the end with enough stars: 14 for level 2, 21 for level 3, 28 for level 4 (`UNLOCK_STARS` in `src/game/progress.ts`). Clearing level 2 frees the bunny and level 3 the fox, each with a short story scene, and clearing every level shows an ending scene (`src/ui/friend.ts`). The summary covers the whole run: stars from all words of the run, ghouls banished, shards blocked, stars per spell, words to practise, and the technical numbers (WER over all words, lag, RTF, how each turn ended, final transcript per spell).
 - **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): on the map every spell is a card that turns over top to bottom when tapped: numbered sigil in the element colour, name, kind and stars on the front, the sentence and a practise button on the back. The panel and cards take the colour of the selected level. A card opens as soon as its spell was read once in a run of that level, also when the run is lost (`markRead` and `canPractice` in `src/game/progress.ts`; saves that finished a level under the old rule keep all its cards open). Until then it is dimmed, shows a lock and does not turn. Back on the map, each card the last run opened turns over once, one after another, from its locked face to its open face. Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.

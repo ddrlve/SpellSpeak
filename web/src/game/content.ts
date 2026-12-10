@@ -112,10 +112,10 @@ function drillsIn(text: string): PracticeWord[] {
 }
 
 const META: Omit<Chapter, "level" | "scrolls">[] = [
-  { id: "c1", title: "Hutan Bisik", place: "Level 1, gerbang hutan", blurb: "Mantra pendek, tiga sampai empat kata.", ghouls: [3, 6, 0], friend: "none" },
-  { id: "c2", title: "Lembah Angin", place: "Level 2, tepi sungai", blurb: "Efeknya sama, mantranya lebih panjang.", ghouls: [2, 7, 9], friend: "bunny" },
-  { id: "c3", title: "Menara Bulan", place: "Level 3, puncak menara", blurb: "Kata yang lebih jarang: scorch, fracture, boulders.", ghouls: [8, 1, 5, 4], friend: "fox" },
-  { id: "c4", title: "Gua Gema", place: "Level 4, mulut gua", blurb: "Mantra terpanjang dengan kosakata paling sulit.", ghouls: [5, 9, 2, 6], friend: "none" },
+  { id: "c1", title: "Hutan Pagi", place: "Level 1, gerbang hutan", blurb: "Mantra pendek, tiga sampai empat kata.", ghouls: [3, 6, 0], friend: "none" },
+  { id: "c2", title: "Lembah Senja", place: "Level 2, tepi sungai", blurb: "Efeknya sama, mantranya lebih panjang.", ghouls: [2, 7, 9], friend: "bunny" },
+  { id: "c3", title: "Rawa Bintang", place: "Level 3, rawa di bawah bintang", blurb: "Kata yang lebih jarang: scorch, fracture, boulders.", ghouls: [8, 1, 5, 4], friend: "fox" },
+  { id: "c4", title: "Rimba Gerhana", place: "Level 4, rimba di bawah gerhana bulan merah", blurb: "Mantra terpanjang dengan kosakata paling sulit.", ghouls: [5, 9, 2, 6], friend: "none" },
 ];
 
 export const CHAPTERS: Chapter[] = META.map((m, i) => ({

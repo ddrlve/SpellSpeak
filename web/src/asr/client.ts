@@ -47,10 +47,11 @@ export class Asr {
     return this.loading;
   }
 
-  start(handlers: AsrHandlers): void {
+  /** Start a turn. `hotwords` (the words of the line on screen) bias the search toward them. */
+  start(handlers: AsrHandlers, hotwords?: string[]): void {
     this.handlers = handlers;
     this.lastText = "";
-    this.worker.postMessage({ type: "start" });
+    this.worker.postMessage({ type: "start", hotwords });
   }
 
   push(samples: Float32Array, at: number): void {

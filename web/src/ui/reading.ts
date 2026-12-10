@@ -28,7 +28,7 @@ const HEADLINES = {
   attack: [
     "Mantranya padam. Baca pelan-pelan, satu kata satu kata.",
     "Hantu melemah. Sedikit lagi!",
-    "Hampir! Hantu masih berdiri dan membalas.",
+    "Hantu terluka parah! Satu mantra lagi untuk mengusirnya.",
     "Sempurna! Hantu lenyap jadi cahaya.",
   ],
   defense: [
@@ -160,6 +160,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     setAction();
     turn = listen(app.asr, app.source, {
       maxSeconds: TURN_SECONDS(ref.length),
+      hotwords: ref,
       silenceFrames: 40,
       noSpeechSeconds: 10,
       onPartial: (p) => paintLive(p.text),
@@ -284,6 +285,9 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
           if (!alive) return;
           app.stage.celebrate();
         });
+      } else if (spell.kind === "attack") {
+        // Attacks are never answered: the ghoul only strikes on defense spells.
+        if (n > 0) sfx.hit(n);
       } else {
         sfx.lunge();
         window.setTimeout(() => alive && sfx.hurt(), 360);

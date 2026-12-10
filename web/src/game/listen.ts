@@ -33,6 +33,8 @@ export interface ListenOptions {
   noSpeechSeconds: number;
   onPartial(p: Partial): void;
   onLevel(level: number): void;
+  /** Words to bias the ASR toward (the line on screen). Leave out to decode unbiased. */
+  hotwords?: string[];
   /** Milliseconds to wait before ending when the text looks finished, or null. */
   completeAfterMs?(text: string): number | null;
 }
@@ -90,7 +92,7 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
       window.clearInterval(clock);
       resolveDone({ final: { text: "", audioSeconds: 0, computeMs: 0 }, reason: "error", lags, audio: new Float32Array(0), error: message });
     },
-  });
+  }, o.hotwords);
 
   const clock = window.setInterval(() => {
     const s = (performance.now() - t0) / 1000;

@@ -57,7 +57,7 @@ function popTitle(r: TurnResult): string {
   }
   if (r.hpAfter === 0) return r.stars === 3 ? "Sempurna! Hantu lenyap" : "Hantu lenyap!";
   if (r.damage === 0) return "Mantranya padam";
-  return ["Hantu menyerangmu!", "Sepertiga nyawa hantu hilang", "Setengah nyawa hantu hilang!", "Sempurna!"][r.stars];
+  return ["Mantranya lemah", "Sepertiga nyawa hantu hilang", "Setengah nyawa hantu hilang!", "Sempurna!"][r.stars];
 }
 
 /** Space (CSS px) between the top of a head and the HP bar above it. */
@@ -263,6 +263,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   let lastCursor = 0;
   let lastAdvanceAt = 0;
   let stuckShown = false;
+  /** Words were already heard in the reading that is open now. */
+  let heardWords = false;
 
   const showSpell = (s: Scroll) => {
     ref = normalizeWords(s.text);
@@ -305,6 +307,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       lastAdvanceAt = performance.now();
     }
     tr.set(text);
+    if (normalizeWords(text).length > 0) heardWords = true;
   };
 
   const paintFinal = (a: FinalAlignment) => {
@@ -335,6 +338,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       lastCursor = 0;
       lastAdvanceAt = performance.now();
       stuckShown = false;
+      heardWords = false;
       spans[0]?.classList.add("here");
       hint.textContent =
         s.spell.kind === "defense" ? "Hantu menyiapkan es! Baca mantra pelindung dengan jelas." : "Baca mantranya. Setiap kata yang jelas menambah kekuatan.";
@@ -353,6 +357,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       };
       const t = listen(app.asr, app.source, {
         maxSeconds: TURN_SECONDS(ref.length),
+      hotwords: ref,
         silenceFrames: 40,
         noSpeechSeconds: 10,
         onPartial: (p) => paintLive(p.text),
@@ -441,14 +446,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       return;
     }
     if (r.blocked === SHARDS) sfx.shield();
-    if (s.spell.kind === "attack") {
-      // The ghoul survived: it strikes back at the witch.
-      sfx.lunge();
-      app.stage.ghoulAttack();
-      await wait(380);
-      if (!alive) return;
-      hurtPlayer(r);
-    }
+    // Attacks are never answered: the ghoul only strikes on defense turns.
     await wait(POP_MS);
   };
 
@@ -497,8 +495,15 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const requestPause = () => {
     if (state === "paused" || state === "summary" || pauseWanted) return;
     pauseWanted = true;
-    if (state === "listening") abortTurn?.();
-    else if (state === "casting") hint.textContent = "Jeda setelah mantra ini.";
+    if (state === "listening") {
+      // Once words were heard, a pause cannot throw the reading away: it is scored
+      // as read so far, and the game pauses after the spell. Otherwise Esc, Jeda or
+      // switching tabs would give a free retry of any spell that was going badly.
+      if (heardWords) {
+        hint.textContent = "Jeda setelah mantra ini. Kata yang sudah terdengar tetap dinilai.";
+        turn?.stop();
+      } else abortTurn?.();
+    } else if (state === "casting") hint.textContent = "Jeda setelah mantra ini.";
   };
 
   // ------------------------------------------------------------ the run
@@ -527,6 +532,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         app.stage.prepareSpell(s.spell);
         if (!o) continue;
         // Nobody read: stop and wait instead of burning through the spells.
+        // (A pause the player asked for keeps its own panel text.)
+        if (pauseWanted && o.reason === "manual") continue;
         pauseWanted = true;
         pauseReason =
           o.reason === "error"
@@ -615,7 +622,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         ),
       ),
       sum.lost
-        ? h("p.lost-note", {}, `Kamu sampai di mantra ${results.length} dari ${order.length}. Bintang level ini tidak disimpan. Baca lebih jelas supaya hantu cepat lenyap dan tidak sempat menyerang.`)
+        ? h("p.lost-note", {}, `Kamu sampai di mantra ${results.length} dari ${order.length}. Bintang level ini tidak disimpan. Baca mantra pelindung lebih jelas supaya es tidak tembus.`)
         : null,
       h(
         "ul.run-stats",
