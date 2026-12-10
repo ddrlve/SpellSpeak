@@ -55,3 +55,59 @@ S02,world_of_thunder,1,1,"Great thunder, obey me",wav/S02_world_of_thunder_L1_1.
 S02,stones_wall,1,1,"Stones, build a wall",wav/S02_stones_wall_L1_1.wav,built-in mic,quiet room,yes,2026-12-10
 S02,golden_sun,3,1,"Golden sunlight, thaw this valley",wav/S02_golden_sun_L3_1.wav,built-in mic,quiet room,yes,2026-12-10
 S02,world_of_thunder,4,1,"Throughout this world, thunder, obey me",wav/S02_world_of_thunder_L4_1.wav,built-in mic,quiet room,yes,2026-12-10
+S01,three_flames,1,1,"Three flames, burn him",wav/S01_three_flames_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_wall,1,1,"Stones, build a wall",wav/S01_stones_wall_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_crush,1,1,"Big rocks, crush him",wav/S01_stones_crush_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,throw_back,2,1,"Wild wind, throw it back",wav/S01_throw_back_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,fire_burn,1,1,"Fire, burn the beast",wav/S01_fire_burn_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,crown_break,3,1,"Lightning, fracture the frosty crown",wav/S01_crown_break_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,golden_sun,4,1,"Radiant golden sun, thaw these mountains",wav/S01_golden_sun_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,flames_dome,2,1,"Warm flames, protect my path",wav/S01_flames_dome_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,golden_sun,3,1,"Golden sunlight, thaw this valley",wav/S01_golden_sun_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,thunder_strike,1,1,"Thunder, strike the ice",wav/S01_thunder_strike_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,whirlpool,1,1,"Water, pull him under",wav/S01_whirlpool_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,crown_break,2,1,"Lightning, break the frozen crown",wav/S01_crown_break_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,three_flames,4,1,"Three thousand flames, melt their armor",wav/S01_three_flames_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_crush,2,1,"Ancient stones, crush that monster",wav/S01_stones_crush_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,world_of_thunder,1,1,"Great thunder, obey me",wav/S01_world_of_thunder_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_lift,4,1,"Twisted thick roots, lift me upward",wav/S01_roots_lift_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_wall,2,1,"Ancient stones, build a wall",wav/S01_stones_wall_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_bind,1,1,"Roots, bind his feet",wav/S01_roots_bind_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_bind,2,1,"Thick roots, bind his feet",wav/S01_roots_bind_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,whirlpool,4,1,"Furious whirlpool, drag the villain underneath",wav/S01_whirlpool_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,crown_break,4,1,"Vicious lightning, fracture the frostbitten crown",wav/S01_crown_break_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,world_of_thunder,3,1,"Furious world of thunder, rise",wav/S01_world_of_thunder_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,throw_back,1,1,"Wind, throw him back",wav/S01_throw_back_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,throw_back,4,1,"Violent whirlwind, hurl their bodies backward",wav/S01_throw_back_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,wind_gust,3,1,"Swirling wind, deflect their weapons",wav/S01_wind_gust_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_lift,1,1,"Roots, lift me up",wav/S01_roots_lift_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,thunder_strike,3,1,"Thunder, shatter their frozen throne",wav/S01_thunder_strike_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,fire_burn,2,1,"Fire, burn the frozen beast",wav/S01_fire_burn_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,world_of_thunder,4,1,"Throughout this world, thunder, obey me",wav/S01_world_of_thunder_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_lift,2,1,"Thick roots, lift me higher",wav/S01_roots_lift_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,flames_dome,3,1,"Warm flames, surround my body",wav/S01_flames_dome_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_bind,4,1,"Thick thorny roots, strangle their ankles",wav/S01_roots_bind_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_crush,3,1,"Ancient boulders, crush that creature",wav/S01_stones_crush_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,fire_burn,3,1,"Fire, scorch the thick frost",wav/S01_fire_burn_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,flames_dome,4,1,"Fervent flames, shelter me from frostbite",wav/S01_flames_dome_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,golden_sun,1,1,"Warm sun, melt ice",wav/S01_golden_sun_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,whirlpool,3,1,"Whirlpool, drag the villain under",wav/S01_whirlpool_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,three_flames,3,1,"Three fierce flames, melt everything",wav/S01_three_flames_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,world_of_thunder,2,1,"World of thunder, obey me",wav/S01_world_of_thunder_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,wind_gust,4,1,"Swirling winds, thoroughly deflect those shards",wav/S01_wind_gust_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,thunder_strike,2,1,"Thunder, strike through the ice",wav/S01_thunder_strike_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_crush,4,1,"Ancient boulders, thoroughly crush those creatures",wav/S01_stones_crush_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,flames_dome,1,1,"Flames, protect my path",wav/S01_flames_dome_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,thunder_strike,4,1,"Thunder, strike through the thickest glaciers",wav/S01_thunder_strike_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,three_flames,2,1,"Three flames, melt his armor",wav/S01_three_flames_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_wall,3,1,"Weathered stones, build a barrier",wav/S01_stones_wall_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,throw_back,3,1,"Violent wind, throw them backward",wav/S01_throw_back_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,whirlpool,2,1,"Whirlpool, pull the beast under",wav/S01_whirlpool_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,stones_wall,4,1,"Weathered stones, form an unbreakable barrier",wav/S01_stones_wall_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,crown_break,1,1,"Lightning, break his crown",wav/S01_crown_break_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_lift,3,1,"Thick roots, lift me upward",wav/S01_roots_lift_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,roots_bind,3,1,"Thorny roots, strangle their feet",wav/S01_roots_bind_L3_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,wind_gust,2,1,"Wild wind, blow it away",wav/S01_wind_gust_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,fire_burn,4,1,"Ferocious fire, scorch their frozen throats",wav/S01_fire_burn_L4_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,golden_sun,2,1,"Golden sun, thaw this valley",wav/S01_golden_sun_L2_1.wav,built-in mic,quiet room,yes,2026-12-11
+S01,wind_gust,1,1,"Wind, blow it back",wav/S01_wind_gust_L1_1.wav,built-in mic,quiet room,yes,2026-12-11
