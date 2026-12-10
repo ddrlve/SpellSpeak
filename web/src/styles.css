@@ -284,16 +284,33 @@ dialog {
 .logo {
   position: relative;
   display: block;
-  /* Glyph swashes (and the shifted "Speak") overhang the line box. background-clip: text only
-     paints inside the box, so pad it out and pull it back with negative margins. */
-  padding: 0.2em 0.7em 0.3em;
-  margin: -0.2em -0.7em -0.1em;
   font-family: var(--font-logo);
   font-weight: 400;
   font-size: min(27cqi, 128px);
   line-height: 0.92;
   white-space: nowrap;
-  /* Mint with a band of firefly gold that sweeps across the letters. */
+  filter: drop-shadow(0 1px 1px rgba(15, 42, 32, 0.7)) drop-shadow(0 0 10px rgba(140, 236, 180, 0.55))
+    drop-shadow(0 0 28px rgba(96, 210, 150, 0.4));
+  user-select: none;
+  animation:
+    unblur 1.1s var(--ease-out) 0.15s both,
+    logo-float 6s ease-in-out 1.3s infinite,
+    logo-glow 3.2s ease-in-out 1.3s infinite;
+}
+/*
+ * Stacked like a storybook cover: Spell up and left, Speak down and right.
+ * Each word carries its own gradient and text clip. Safari (iOS) does not clip
+ * text that sits in a transformed child of the clipping element, so the words
+ * are moved with relative offsets, not transforms, and clip themselves.
+ * Mint with a band of firefly gold that sweeps across the letters.
+ */
+.logo span {
+  position: relative;
+  display: block;
+  /* Glyph swashes overhang the line box and the clip only paints inside the box:
+     pad it out and pull it back with negative margins (layout stays the same). */
+  padding: 0.2em 0.7em 0.3em;
+  margin: -0.2em -0.7em -0.3em;
   background: linear-gradient(
       100deg,
       #e9fff0 0%,
@@ -308,25 +325,15 @@ dialog {
     0 0 / 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
+  -webkit-text-fill-color: transparent;
   color: transparent;
-  filter: drop-shadow(0 1px 1px rgba(15, 42, 32, 0.7)) drop-shadow(0 0 10px rgba(140, 236, 180, 0.55))
-    drop-shadow(0 0 28px rgba(96, 210, 150, 0.4));
-  user-select: none;
-  animation:
-    unblur 1.1s var(--ease-out) 0.15s both,
-    logo-shimmer 5.5s ease-in-out 1.2s infinite,
-    logo-float 6s ease-in-out 1.3s infinite,
-    logo-glow 3.2s ease-in-out 1.3s infinite;
-}
-/* Stacked like a storybook cover: Spell up and left, Speak down and right. */
-.logo span {
-  display: block;
+  animation: logo-shimmer 5.5s ease-in-out 1.2s infinite;
 }
 .logo span:first-child {
-  transform: translateX(-0.5em);
+  left: -0.5em;
 }
 .logo span:last-child {
-  transform: translateX(0.5em);
+  left: 0.5em;
 }
 /* Twinkling sparks around the logo: two layers of star sprites that blink in turn. */
 .logo::before,
@@ -3342,7 +3349,8 @@ dialog h2 {
 /* Reduced motion: fewer and gentler, not zero. Fades and colour stay; movement goes. */
 @media (prefers-reduced-motion: reduce) {
   .logo::before,
-  .logo::after {
+  .logo::after,
+  .logo span {
     animation: none;
   }
   .screen,
