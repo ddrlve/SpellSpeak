@@ -6,8 +6,11 @@ import { CLIP_RATE, trimSilence } from "../audio/clip";
 import { playback } from "../audio/playback";
 import { h, icon } from "./dom";
 
-/** A pill button for the result sheet, or null when the turn has no voice in it. */
-export function voiceButton(audio: Float32Array, label = "Dengar suaramu"): HTMLButtonElement | null {
+/**
+ * A pill button for the transcript panel, or null when the turn has no voice in
+ * it. `onPlay` runs each time the player starts the clip.
+ */
+export function voiceButton(audio: Float32Array, onPlay?: () => void, label = "Dengar suaramu"): HTMLButtonElement | null {
   const clip = trimSilence(audio);
   if (clip.length < CLIP_RATE * 0.25) return null;
   const seconds = clip.length / CLIP_RATE;
@@ -28,6 +31,7 @@ export function voiceButton(audio: Float32Array, label = "Dengar suaramu"): HTML
   btn.addEventListener("click", () => {
     if (btn.getAttribute("aria-pressed") === "true") return playback.stop();
     set(true);
+    onPlay?.();
     playback.play(clip, {
       progress: (p) => btn.style.setProperty("--p", p.toFixed(3)),
       end: () => set(false),

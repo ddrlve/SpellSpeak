@@ -20,18 +20,26 @@ export interface TranscriptBox {
   set(text: string): void;
   /** The player's voice of the turn that just ended, for the play button. */
   setVoice(audio: Float32Array): void;
+  /** The card inside the panel (taps inside it belong to the transcript). */
+  card: HTMLElement;
+}
+
+export interface TranscriptOptions {
+  /** The player started listening to their own recording. */
+  onPlay?(): void;
 }
 
 let uid = 0;
 
-export function transcriptBox(): TranscriptBox {
+export function transcriptBox(opts: TranscriptOptions = {}): TranscriptBox {
   const id = `transcript-${++uid}`;
   const text = h("p.tr-text", { lang: "en" });
   const voiceSlot = h("span.tr-voice");
+  const card = h("div.tr-card", {}, h("div.tr-head", {}, h("span.tr-label", {}, "Yang terdengar"), voiceSlot), text);
   const panel = h(
     "div.tr-panel",
     { id, role: "region", "aria-label": "Transkrip lengkap" },
-    h("div.tr-clip", {}, h("div.tr-card", {}, h("div.tr-head", {}, h("span.tr-label", {}, "Yang terdengar"), voiceSlot), text)),
+    h("div.tr-clip", {}, card),
   );
   const button = h("button.tr-btn", { type: "button", "aria-controls": id }, icon("captions"));
 
@@ -55,6 +63,7 @@ export function transcriptBox(): TranscriptBox {
   return {
     button,
     panel,
+    card,
     set(value: string) {
       if (!value) {
         voiceSlot.replaceChildren();
@@ -65,7 +74,7 @@ export function transcriptBox(): TranscriptBox {
       text.scrollTop = text.scrollHeight;
     },
     setVoice(audio: Float32Array) {
-      const play = voiceButton(audio);
+      const play = voiceButton(audio, opts.onPlay);
       voiceSlot.replaceChildren(...(play ? [play] : []));
       // A small dot on the closed icon says there is a recording to hear.
       if (play) button.dataset.voice = "true";

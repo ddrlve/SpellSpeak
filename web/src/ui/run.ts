@@ -23,7 +23,7 @@ import { voiceIcon } from "./voice";
 import { playback } from "../audio/playback";
 import { explain, muteButton, readingScreen, TURN_SECONDS } from "./reading";
 
-type State = "waiting" | "listening" | "casting" | "paused" | "summary";
+type State = "waiting" | "listening" | "casting" | "review" | "paused" | "summary";
 
 /** Game feel, not measurements. */
 const STUCK_MS = 4000;
@@ -232,7 +232,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   );
   const spellHead = h("p.spell-head");
   const sentenceBox = h("div.sentence-box");
-  const tr = transcriptBox();
+  // Playing back your own reading holds the run before the next spell, until you tap outside the transcript.
+  const tr = transcriptBox({ onPlay: () => holdForReview() });
   const meter = h("div.meter", { "aria-hidden": "true" }, ...Array.from({ length: 7 }, () => h("i")));
   const action = h("button.btn.btn-primary.btn-cast", { type: "button" });
   const hint = h("p.hint");
@@ -247,9 +248,10 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     clear(action);
     if (state === "listening") action.append(icon("mic"), "Selesai membaca");
     else if (state === "casting") action.append("Mantra dilepas...");
+    else if (state === "review") action.append(icon("play"), "Lanjut");
     else if (app.model.status !== "ready") action.append(app.model.status === "failed" ? "Model gagal dimuat" : "Menyiapkan telinga sihir...");
     else action.append("Bersiap...");
-    action.disabled = state !== "listening";
+    action.disabled = state !== "listening" && state !== "review";
     clear(pauseBtn);
     pauseBtn.append(...(state === "summary" ? [icon("back"), "Peta"] : [icon("pause"), "Jeda"]));
     pauseBtn.disabled = state === "paused";
@@ -496,6 +498,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const requestPause = () => {
     if (state === "paused" || state === "summary" || pauseWanted) return;
     pauseWanted = true;
+    // Esc or a hidden tab during a review: end the review, then the pause takes over.
+    if (state === "review") return endReview?.();
     if (state === "listening") {
       // Once words were heard, a pause cannot throw the reading away: it is scored
       // as read so far, and the game pauses after the spell. Otherwise Esc, Jeda or
@@ -506,6 +510,41 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       } else abortTurn?.();
     } else if (state === "casting") hint.textContent = "Jeda setelah mantra ini.";
   };
+
+  // ------------------------------------------------------------ listening back
+
+  /** The player pressed "Dengar suaramu": the next spell waits until they are done. */
+  let reviewWanted = false;
+  let endReview: (() => void) | null = null;
+
+  const holdForReview = () => {
+    if (state !== "casting" && state !== "review") return;
+    reviewWanted = true;
+    hint.textContent = "Dengarkan dulu sampai selesai. Ketuk di luar kotak transkrip untuk lanjut.";
+  };
+
+  /** Waits until the player taps anywhere outside the transcript card, or presses Lanjut. */
+  const reviewDone = () =>
+    new Promise<void>((resolve) => {
+      state = "review";
+      paint();
+      hint.textContent = "Dengarkan dulu sampai selesai. Ketuk di luar kotak transkrip untuk lanjut.";
+      const onDown = (e: PointerEvent) => {
+        if (tr.card.contains(e.target as Node)) return;
+        endReview?.();
+      };
+      endReview = () => {
+        document.removeEventListener("pointerdown", onDown, true);
+        endReview = null;
+        reviewWanted = false;
+        hint.textContent = "";
+        state = "waiting";
+        paint();
+        resolve();
+      };
+      // Capture: a tap on the stage or the pause button also ends the review first.
+      document.addEventListener("pointerdown", onDown, true);
+    });
 
   // ------------------------------------------------------------ the run
 
@@ -545,6 +584,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       await castTurn(s, o);
       at++;
       if (playerHp === 0) break;
+      if (reviewWanted) await reviewDone();
+      if (!alive) return;
     }
     if (!alive) return;
     if (playerHp === 0) await lose();
@@ -700,6 +741,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   action.addEventListener("click", () => {
     sfx.tap();
     if (state === "listening") turn?.stop();
+    else if (state === "review") endReview?.();
   });
   pauseBtn.addEventListener("click", () => {
     sfx.tap();
@@ -715,6 +757,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     e.preventDefault();
     if (state === "listening") turn?.stop();
     else if (state === "paused") resume?.();
+    else if (state === "review") endReview?.();
   };
   window.addEventListener("keydown", onKey);
   // Escape in the pause popup resumes (the browser would otherwise just close it).
@@ -767,6 +810,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
 
   return () => {
     alive = false;
+    endReview?.();
     playback.stop();
     abortTurn?.();
     turn?.cancel();
