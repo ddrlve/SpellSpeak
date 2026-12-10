@@ -19,7 +19,6 @@ import { clear, h, icon } from "./dom";
 import { mapScreen, stars } from "./map";
 import { openPractice } from "./practice";
 import { transcriptBox } from "./transcript";
-import { voiceButton } from "./voice";
 import { playback } from "../audio/playback";
 
 type State = "ready" | "listening" | "scoring" | "casting" | "result";
@@ -208,6 +207,7 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     state = "scoring";
     setAction();
     paintLive(o.final.text);
+    tr.setVoice(o.audio);
     showResult(finalAlignment(ref, o.final.text), o, (performance.now() - startedAt) / 1000);
   };
 
@@ -330,7 +330,6 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
     hint.textContent = "";
     result.append(
       h("div.result-head", {}, wasChallenge && beatClock ? h("span.bolt-badge", {}, icon("bolt")) : stars(n), h("div", {}, h("p.result-title", {}, title), h("p.result-sub", {}, sub))),
-      ...[voiceButton(o.audio)].filter((b) => b !== null),
       ...(nextReady ? [h("p.unlock.ready", {}, icon("lock"), `Bintang cukup! Level ${nextLevel.level} siap dibuka di peta.`)] : []),
       ...(chips.length ? [h("div.practice-row", {}, h("span.practice-label", {}, weakIdx.length ? "Latih kata kuning:" : "Latihan bunyi:"), ...chips)] : []),
       h(

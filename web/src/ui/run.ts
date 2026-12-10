@@ -384,6 +384,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     paint();
     hint.textContent = "";
     paintLive(o.final.text);
+    tr.setVoice(o.audio);
     const a = finalAlignment(ref, o.final.text);
     const r: TurnResult = {
       scroll: s,

@@ -1531,6 +1531,29 @@ dialog {
 .tr-panel[data-open="true"] .tr-card {
   transform: none;
 }
+.tr-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 24px;
+}
+.tr-voice:not(:empty) {
+  animation: fade-only 0.3s ease both;
+}
+/* A recording is waiting in the closed panel. */
+.tr-btn[data-voice="true"]:not(.on)::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--robe);
+  box-shadow: 0 0 0 2px var(--parchment);
+  animation: fade-only 0.3s ease both;
+}
 .tr-label {
   font-size: 11.5px;
   font-weight: 700;
@@ -2430,17 +2453,15 @@ button.run-spell:active {
 
 /* ------------------------------------------------------------------ own voice playback */
 
-/* "Dengar suaramu" on the result sheet: the pill fills from left to right while the clip plays. */
+/* "Dengar suaramu" in the transcript panel: the pill fills from left to right while the clip plays. */
 .voice-btn {
   --p: 0;
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  justify-self: center;
-  align-self: center;
-  margin: 12px auto 0;
-  min-height: 40px;
-  padding: 0 14px 0 6px;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 12px 0 4px;
   border: 0;
   border-radius: var(--radius-pill);
   background:
@@ -2450,9 +2471,16 @@ button.run-spell:active {
   color: var(--ink);
   font: inherit;
   font-weight: 700;
-  font-size: 14.5px;
+  font-size: 13.5px;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.15s var(--ease-out);
+}
+/* The tap target is 44px tall even though the pill is 32px. */
+.voice-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
 }
 .voice-btn:active {
   transform: scale(0.97);
@@ -2460,13 +2488,17 @@ button.run-spell:active {
 .vb-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   background: var(--robe);
   color: var(--cream);
 }
-.vb-icon .icon,
+.vb-icon .icon {
+  grid-area: 1 / 1;
+  width: 14px;
+  height: 14px;
+}
 .voice-dot .icon {
   grid-area: 1 / 1;
   width: 16px;
@@ -2474,7 +2506,7 @@ button.run-spell:active {
 }
 .vb-time {
   font-weight: 400;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
@@ -2488,10 +2520,6 @@ button.run-spell:active {
 .voice-btn[aria-pressed="true"] .icon-pause,
 .voice-dot[aria-pressed="true"] .icon-pause {
   display: block;
-}
-.result-head + .voice-btn {
-  display: flex;
-  width: fit-content;
 }
 /* Small round play button next to a spell in the run summary; a ring shows how far the clip is. */
 .run-spells li {

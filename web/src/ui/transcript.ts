@@ -3,19 +3,23 @@
  * round icon in the corner of the sheet opens a panel just under the header
  * (it grows from the icon's corner) and the same icon hides it again. The
  * choice is remembered, so it stays as the player left it from one spell to the
- * next. The text is display only; it never scores or ends a turn.
+ * next. The text is display only; it never scores or ends a turn. After a turn
+ * the panel also holds "Dengar suaramu", the player's own reading played back.
  */
 import { progress } from "../game/progress";
 import { sfx } from "../game/sfx";
 import { h, icon } from "./dom";
+import { voiceButton } from "./voice";
 
 export interface TranscriptBox {
   /** Round icon button for the corner of the sheet. */
   button: HTMLButtonElement;
   /** The panel; put it under the sheet header. */
   panel: HTMLElement;
-  /** Shows the latest text (empty clears it). */
+  /** Shows the latest text (empty clears it, and the recording with it). */
   set(text: string): void;
+  /** The player's voice of the turn that just ended, for the play button. */
+  setVoice(audio: Float32Array): void;
 }
 
 let uid = 0;
@@ -23,10 +27,11 @@ let uid = 0;
 export function transcriptBox(): TranscriptBox {
   const id = `transcript-${++uid}`;
   const text = h("p.tr-text", { lang: "en" });
+  const voiceSlot = h("span.tr-voice");
   const panel = h(
     "div.tr-panel",
     { id, role: "region", "aria-label": "Transkrip lengkap" },
-    h("div.tr-clip", {}, h("div.tr-card", {}, h("span.tr-label", {}, "Yang terdengar"), text)),
+    h("div.tr-clip", {}, h("div.tr-card", {}, h("div.tr-head", {}, h("span.tr-label", {}, "Yang terdengar"), voiceSlot), text)),
   );
   const button = h("button.tr-btn", { type: "button", "aria-controls": id }, icon("captions"));
 
@@ -51,9 +56,20 @@ export function transcriptBox(): TranscriptBox {
     button,
     panel,
     set(value: string) {
+      if (!value) {
+        voiceSlot.replaceChildren();
+        delete button.dataset.voice;
+      }
       text.textContent = value;
       // The newest words stay in view when the text grows past the panel.
       text.scrollTop = text.scrollHeight;
+    },
+    setVoice(audio: Float32Array) {
+      const play = voiceButton(audio);
+      voiceSlot.replaceChildren(...(play ? [play] : []));
+      // A small dot on the closed icon says there is a recording to hear.
+      if (play) button.dataset.voice = "true";
+      else delete button.dataset.voice;
     },
   };
 }
