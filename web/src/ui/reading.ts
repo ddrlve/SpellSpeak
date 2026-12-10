@@ -26,7 +26,7 @@ const HEADLINES = {
   attack: [
     "Mantranya padam. Baca pelan-pelan, satu kata satu kata.",
     "Hantu melemah. Sedikit lagi!",
-    "Hampir! Hantu masih berdiri dan membalas.",
+    "Hantu terluka parah! Satu mantra lagi untuk mengusirnya.",
     "Sempurna! Hantu lenyap jadi cahaya.",
   ],
   defense: [
