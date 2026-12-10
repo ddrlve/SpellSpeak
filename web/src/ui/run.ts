@@ -65,6 +65,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const chapter = CHAPTERS[chapterIndex];
   const order = runScrolls(chapter);
   const results: TurnResult[] = [];
+  /** Spell cards this run opened on the map (read here for the first time). */
+  let freshCards = 0;
   let state: State = "waiting";
   let alive = true;
   /** Index in `order` of the spell being read. */
@@ -408,6 +410,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       // Stars are kept only when the whole run is finished.
       null,
     );
+    // The card opens now, so a lost run still leaves the spells it reached to practise.
+    if (!progress.canPractice(chapter.id, s.id)) freshCards++;
+    progress.markRead(s.id);
     paintFinal(a);
     (track.children[at] as HTMLElement).dataset.stars = String(r.stars);
     if (r.correct < r.total) sfx.soft();
@@ -545,14 +550,12 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     if (!alive) return;
     await app.stage.ghoulFlee();
     if (!alive) return;
-    showSummary(sum, { firstClear: false, hasNext: false });
+    showSummary(sum);
   };
 
   let removeReveal: (() => void) | null = null;
   const finish = async () => {
     const sum = summarize(results);
-    const hasNext = chapterIndex + 1 < CHAPTERS.length;
-    const firstClear = !progress.runDone(chapter.id);
     const before = storyBefore(chapterIndex);
     progress.finishRun(
       chapter.id,
@@ -560,7 +563,6 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       { stars: sum.stars, banished: sum.banished },
     );
     const story = storyDue(chapterIndex, before);
-    const news = { firstClear, hasNext };
     // The run is over: no pause, no HUD over the ghoul.
     state = "summary";
     cancelAnimationFrame(raf);
@@ -581,12 +583,12 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       sfx.win();
       app.stage.celebrate();
     }
-    showSummary(sum, news);
+    showSummary(sum);
   };
 
   // ------------------------------------------------------------ summary
 
-  const showSummary = (sum: RunSummary, news: { firstClear: boolean; hasNext: boolean }) => {
+  const showSummary = (sum: RunSummary) => {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
@@ -618,7 +620,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         h("li", {}, h("b", {}, `${sum.blocked}/${sum.shards}`), h("span", {}, "es ditahan")),
         h("li", {}, h("b", {}, `${sum.playerHp}/${PLAYER_HP}`), h("span", {}, "sisa nyawa")),
       ),
-      news.firstClear ? h("p.unlock", {}, icon("star"), "Latihan per mantra terbuka! Mantra tanpa bintang juga bisa dilatih sendiri.") : null,
+      freshCards > 0
+        ? h("p.unlock", {}, icon("star"), `${freshCards} kartu mantra baru terbuka di peta. Latih satu per satu sampai bintang tiga.`)
+        : null,
       next ? starGate(chapterIndex) : null,
       h("p.run-list-note", {}, sum.lost ? "Mantra yang sempat dibaca." : "Mantra di level ini. Ketuk mantra untuk melatihnya sendiri."),
       h(
@@ -629,7 +633,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
           const body = [
             h("span.rs-name", {}, r.scroll.spell.name),
             h("span.rs-words", {}, `${r.correct}/${r.total}`),
-            open ? stars(r.stars) : h("span.rs-lock", { title: "Selesaikan level ini sekali dulu" }, icon("lock")),
+            open ? stars(r.stars) : h("span.rs-lock", { title: "Baca mantra ini di level dulu" }, icon("lock")),
           ];
           return h(
             "li",

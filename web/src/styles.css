@@ -798,9 +798,12 @@ dialog {
   flex-direction: column;
   min-height: 0;
   padding: 18px 14px 14px 20px;
+  --lv-ink: #13382b;
+  --lv-hi: #bfe98d;
   border-radius: 22px;
-  background: rgba(15, 42, 32, 0.62);
+  background: var(--lv-panel, rgba(15, 42, 32, 0.62));
   backdrop-filter: blur(14px);
+  transition: background-color 0.6s ease;
   -webkit-backdrop-filter: blur(14px);
   animation: rise 0.5s var(--ease-out) both;
 }
@@ -845,9 +848,18 @@ dialog {
 
 /* ------------------------------------------------------------------ spell cards (flip) */
 
-/* Front: name, kind and stars. Back: the sentence and a button to practise it. */
+/* Each level tints its panel and its cards: forest, valley, moon tower, cave. */
+.chapter-detail[data-level="c1"] { --lv-ink: #13382b; --lv-hi: #bfe98d; --lv-panel: rgba(13, 40, 30, 0.66); }
+.chapter-detail[data-level="c2"] { --lv-ink: #3d2913; --lv-hi: #ffd086; --lv-panel: rgba(48, 31, 14, 0.66); }
+.chapter-detail[data-level="c3"] { --lv-ink: #1c2452; --lv-hi: #b3c8ff; --lv-panel: rgba(18, 23, 60, 0.66); }
+.chapter-detail[data-level="c4"] { --lv-ink: #3b1424; --lv-hi: #ffa293; --lv-panel: rgba(52, 13, 28, 0.66); }
+
+/*
+ * Front: numbered sigil in the element colour, name, kind and stars.
+ * Back (the card turns top over bottom): the sentence and a button to practise it.
+ */
 .spell-card {
-  perspective: 900px;
+  perspective: 700px;
   animation: card-in 0.45s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 22ms);
 }
@@ -865,14 +877,14 @@ dialog {
   transition: transform 0.55s var(--ease-out);
 }
 .spell-card[data-flipped="true"] .sc-inner {
-  transform: rotateY(180deg);
+  transform: rotateX(-180deg);
 }
 .sc-face {
   grid-area: 1 / 1;
-  min-height: 60px;
+  min-height: 62px;
   border: 0;
   border-radius: 14px;
-  color: var(--ink);
+  color: var(--cream);
   font: inherit;
   text-align: left;
   -webkit-backface-visibility: hidden;
@@ -880,20 +892,27 @@ dialog {
 }
 .sc-front {
   display: grid;
-  grid-template-columns: 34px minmax(0, 1fr) auto;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 8px 14px 8px 10px;
-  background: rgba(251, 242, 218, 0.94);
+  padding: 10px 14px 10px 12px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lv-ink) 78%, #fff 8%), var(--lv-ink));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--lv-hi) 16%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 6px 16px rgba(0, 0, 0, 0.18);
   cursor: pointer;
   transition:
     transform 0.2s var(--ease-out),
-    background-color 0.2s ease;
+    box-shadow 0.2s ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .spell-card:not([data-locked="true"]) .sc-front:hover {
     transform: translateY(-2px);
-    background: var(--parchment);
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--lv-hi) 34%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09),
+      0 10px 22px rgba(0, 0, 0, 0.24);
   }
 }
 /* Feedback on the press itself, not on release. */
@@ -901,15 +920,68 @@ dialog {
   transform: scale(0.97);
   transition-duration: 0.08s;
 }
+.sc-front:focus-visible,
+.sc-turn:focus-visible,
+.sc-play:focus-visible {
+  outline: 2px solid var(--lv-hi);
+  outline-offset: 2px;
+}
+.sc-sigil {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--el) 24%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el) 50%, transparent);
+  color: color-mix(in srgb, var(--el) 45%, #fff);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.sc-title {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sc-name {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+}
+.sc-kind {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--lv-hi) 70%, transparent);
+}
+.sc-front .stars {
+  color: rgba(255, 255, 255, 0.16);
+}
+.sc-front .stars .on {
+  color: var(--lumen);
+}
+.sc-front .stars .icon {
+  width: 15px;
+  height: 15px;
+}
 .sc-back {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 18px;
-  background: color-mix(in srgb, var(--el) 13%, #fff6dc);
-  box-shadow: inset 4px 0 0 var(--el);
-  transform: rotateY(180deg);
+  gap: 10px;
+  padding: 6px 8px 6px 16px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--el) 30%, var(--lv-ink)), color-mix(in srgb, var(--el) 16%, var(--lv-ink)));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--el) 45%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transform: rotateX(180deg);
 }
 .sc-turn {
   align-self: stretch;
@@ -918,17 +990,19 @@ dialog {
   min-height: 44px;
   padding: 0;
   border: 0;
+  border-radius: 8px;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
-.sc-turn .spell-line {
-  color: var(--ink);
+.sc-line {
+  color: var(--cream);
   font-size: 15.5px;
   font-weight: 700;
   line-height: 1.3;
+  text-wrap: balance;
 }
 .sc-play {
   position: relative;
@@ -938,9 +1012,9 @@ dialog {
   height: 40px;
   border: 0;
   border-radius: 50%;
-  background: var(--robe);
-  color: var(--cream);
-  box-shadow: 0 4px 10px rgba(69, 48, 154, 0.3);
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
   cursor: pointer;
   transition:
     transform 0.15s var(--ease-out),
@@ -953,30 +1027,43 @@ dialog {
   border-radius: 50%;
 }
 .sc-play .icon {
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
+  margin-left: 2px;
   fill: currentColor;
 }
 @media (hover: hover) and (pointer: fine) {
   .sc-play:hover {
-    background: var(--robe-deep);
+    background: #fff;
   }
 }
 .sc-play:active {
   transform: scale(0.92);
 }
-.sc-front .stars .icon {
-  width: 15px;
-  height: 15px;
-}
-/* Locked until the level was played to the end once: dim, with a lock, and it does not turn. */
+/* Locked until the spell was read in a run of the level: faint, with a lock, and it does not turn. */
 .spell-card[data-locked="true"] .sc-front {
   cursor: not-allowed;
-  background: rgba(251, 242, 218, 0.6);
-  color: rgba(44, 35, 64, 0.7);
+  background: color-mix(in srgb, var(--lv-ink) 55%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
 }
-.spell-card[data-locked="true"] .scroll-num {
-  opacity: 0.55;
+.spell-card[data-locked="true"] .sc-sigil {
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.4);
+}
+.spell-card[data-locked="true"] .sc-title {
+  opacity: 0.5;
+}
+.sc-lock {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: rgba(255, 255, 255, 0.45);
+}
+.sc-lock .icon {
+  width: 15px;
+  height: 15px;
 }
 .spell-card.nudge {
   animation: card-nudge 0.32s var(--ease-out);
@@ -991,18 +1078,36 @@ dialog {
     transform: translateX(4px);
   }
 }
-.scroll-lock {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(44, 35, 64, 0.08);
-  color: var(--ink-soft);
+/* A card the last run opened turns over once, top over bottom; the face swaps while it is edge on. */
+.spell-card.unlocking .sc-inner {
+  animation: card-unlock 0.62s both;
 }
-.scroll-lock .icon {
-  width: 16px;
-  height: 16px;
+@keyframes card-unlock {
+  0% {
+    transform: rotateX(0deg);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5);
+  }
+  50% {
+    transform: rotateX(90deg);
+  }
+  50.01% {
+    transform: rotateX(-90deg);
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1.25);
+  }
+  100% {
+    transform: rotateX(0deg);
+  }
+}
+.spell-card.unlocking .sc-front {
+  animation: card-glow 1.1s ease-out 0.31s both;
+}
+@keyframes card-glow {
+  from {
+    box-shadow:
+      inset 0 0 0 1px var(--lv-hi),
+      0 0 0 3px color-mix(in srgb, var(--lv-hi) 35%, transparent),
+      0 0 26px color-mix(in srgb, var(--lv-hi) 45%, transparent);
+  }
 }
 
 /* Play the whole level, then perfect single spells below. */
@@ -1048,21 +1153,6 @@ dialog {
   font-size: 13.5px;
   color: var(--mist-muted);
 }
-.scroll-num {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--robe);
-  color: var(--cream);
-  font-family: var(--font-display);
-  font-weight: 800;
-}
-.scroll-text {
-  font-size: 16.5px;
-  line-height: 1.35;
-}
 .stars {
   display: inline-flex;
   gap: 2px;
@@ -1083,26 +1173,6 @@ dialog {
 [data-element="water"] { --el: #1f8fd0; }
 [data-element="wind"] { --el: #2f9a86; }
 
-.scroll-num[data-element] {
-  background: var(--el);
-}
-.scroll-text {
-  display: grid;
-  gap: 1px;
-}
-.spell-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 15px;
-  line-height: 1.2;
-}
-.spell-line {
-  color: var(--ink-soft);
-  font-size: 15px;
-}
 .spell-kind {
   padding: 1px 8px;
   border-radius: var(--radius-pill);
@@ -2357,6 +2427,7 @@ button.run-spell:active {
   display: inline-flex;
   color: var(--ink-soft);
 }
+
 .misses {
   margin-left: 0 !important;
   padding: 0 0.5em;
@@ -2693,9 +2764,9 @@ dialog h2 {
     line-height: 1.4;
   }
   .sc-front {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-    gap: 9px;
-    padding: 8px 9px;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 8px 10px;
   }
   .sc-face {
     min-height: 56px;
@@ -2703,13 +2774,14 @@ dialog h2 {
   .sc-back {
     padding-left: 14px;
   }
-  .scroll-num {
-    width: 28px;
-    height: 28px;
-    font-size: 14px;
+  .sc-sigil {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 13px;
   }
-  .scroll-text {
-    font-size: 14.5px;
+  .sc-name {
+    font-size: 15px;
   }
   .sc-front .stars .icon {
     width: 13px;
@@ -2971,20 +3043,24 @@ dialog h2 {
   .sc-turn {
     min-height: 40px;
   }
-  .sc-turn .spell-line {
+  .sc-line {
     font-size: 14px;
   }
   .sc-play {
     width: 36px;
     height: 36px;
   }
-  .scroll-num {
-    width: 26px;
-    height: 26px;
-    font-size: 13px;
+  .sc-sigil {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 12px;
   }
-  .scroll-text {
+  .sc-name {
     font-size: 14px;
+  }
+  .sc-kind {
+    font-size: 10px;
   }
   .run-cta {
     margin-bottom: 6px;
@@ -3354,7 +3430,7 @@ dialog h2 {
   }
 }
 
-/* Reduced motion: the card cross-fades instead of turning. */
+/* Reduced motion: the card cross-fades instead of turning, and an unlock is a soft fade. */
 @media (prefers-reduced-motion: reduce) {
   .spell-card {
     animation: none;
@@ -3379,8 +3455,18 @@ dialog h2 {
     opacity: 1;
     visibility: visible;
   }
-  .spell-card.nudge {
+  .spell-card.nudge,
+  .spell-card.unlocking .sc-front {
     animation: none;
+  }
+  @keyframes card-unlock {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.2;
+    }
   }
 }
 

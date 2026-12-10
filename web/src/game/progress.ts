@@ -57,6 +57,8 @@ interface Saved {
   opened: string[];
   /** The full transcript panel is open on the reading sheets. */
   transcript: boolean;
+  /** Scroll ids read at least once inside a level run: their spell cards are open. */
+  read: string[];
 }
 
 /** Game design rule, not a measurement: stars from the share of words read clearly. */
@@ -82,9 +84,10 @@ function load(): Saved {
       // Saves from before tap-to-unlock: levels open under the old rule stay open.
       opened: raw?.opened ?? (raw ? oldOpened(raw.stars ?? {}) : []),
       transcript: raw?.transcript ?? false,
+      read: raw?.read ?? [],
     };
   } catch {
-    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {}, opened: [], transcript: false };
+    return { stars: {}, days: [], participant: "", attempts: [], muted: false, bolts: [], runs: {}, opened: [], transcript: false, read: [] };
   }
 }
 
@@ -151,10 +154,18 @@ export const progress = {
   bestRun: (chapterId: string): RunRecord | null => state.runs[chapterId] ?? null,
 
   /**
-   * A spell can be picked on its own once its level was played to the end,
-   * also at zero stars: fix the weak spells without replaying the whole run.
+   * A spell can be picked on its own once it was read in a run of its level,
+   * also at zero stars and also when that run was lost: its card opens right
+   * away. Levels played to the end before this rule keep every card open.
    */
-  canPractice: (chapterId: string, _scrollId?: string) => chapterId in state.runs,
+  canPractice: (chapterId: string, scrollId: string) => chapterId in state.runs || state.read.includes(scrollId),
+
+  /** A spell was read inside a level run: open its card now, not at the end of the run. */
+  markRead(scrollId: string): void {
+    if (state.read.includes(scrollId)) return;
+    state.read.push(scrollId);
+    save();
+  },
 
   /** A run reached its last spell: keep the best stars per spell and the best run. */
   finishRun(chapterId: string, spellStars: [scrollId: string, stars: number][], run: { stars: number; banished: number }): void {

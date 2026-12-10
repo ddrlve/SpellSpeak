@@ -50,3 +50,22 @@ describe("star gates", () => {
     expect(progress.canPractice(CHAPTERS[2].id, CHAPTERS[2].scrolls[0].id)).toBe(false);
   });
 });
+
+describe("spell cards", () => {
+  it("opens one card as soon as its spell is read in a run, before the run ends", () => {
+    const ch = CHAPTERS[3];
+    const [first, second] = ch.scrolls;
+    expect(progress.canPractice(ch.id, first.id)).toBe(false);
+    progress.markRead(first.id);
+    expect(progress.canPractice(ch.id, first.id)).toBe(true);
+    expect(progress.canPractice(ch.id, second.id)).toBe(false);
+    expect(progress.runDone(ch.id)).toBe(false);
+  });
+
+  it("keeps an opened card in the save", () => {
+    const id = CHAPTERS[3].scrolls[0].id;
+    progress.markRead(id);
+    const saved = JSON.parse(store.get("spellspeak.v1")!) as { read: string[] };
+    expect(saved.read.filter((r) => r === id)).toHaveLength(1);
+  });
+});

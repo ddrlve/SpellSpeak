@@ -28,7 +28,7 @@ Course project for COMP6822001 Speech Recognition (BINUS).
 
 More to do:
 
-- **Sempurnakan mantra**: after a level was played once, every spell on the map is a card. Tap it to turn it over and see the sentence, then practise that spell alone.
+- **Sempurnakan mantra**: every spell is a card on the map. A card opens as soon as you read its spell in a level run, even if you lose that run. Tap it to turn it over and see the sentence, then practise that spell alone.
 - **Latih kata**: practise one word with an easy respelling, a mouth hint and an example voice.
 - **Tantangan Kilat**: a timed version of a spell you already read well.
 - **Transcript**: the small icon in the corner of the parchment shows the full live transcript, and hides it again.
