@@ -466,7 +466,10 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     clear(pausePanel);
     pausePanel.append(
       h("h2#pause-title.pause-title", {}, pauseReason ? "Permainan berhenti sebentar" : "Permainan dijeda"),
-      h("p.pause-why", {}, pauseReason || `Kamu di mantra ${at + 1} dari ${order.length}. Lanjutkan kapan saja.`),
+      // One sentence per line, so a narrow panel never leaves a single word on its own line.
+      pauseReason
+        ? h("p.pause-why", {}, pauseReason)
+        : h("p.pause-why", {}, h("span", {}, `Kamu di mantra ${at + 1} dari ${order.length}.`), " ", h("span", {}, "Lanjutkan kapan saja.")),
       h(
         "div.result-actions",
         {},

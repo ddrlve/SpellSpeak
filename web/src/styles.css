@@ -283,7 +283,12 @@ dialog {
 }
 .logo {
   position: relative;
-  display: block;
+  /* A flex column: the words' negative margins neither collapse through the logo nor
+     into each other, so the logo takes exactly the space the old single clipped block did. */
+  display: flex;
+  flex-direction: column;
+  /* Explicit: .logo is a <p>, and its default 1em top margin would push the title down. */
+  margin: 0 0 0.2em;
   font-family: var(--font-logo);
   font-weight: 400;
   font-size: min(27cqi, 128px);
@@ -2273,6 +2278,12 @@ dialog {
 .pause-why {
   margin: 6px 0 0;
   color: var(--ink-soft);
+  line-height: 1.45;
+  /* A pause reason is free text: keep its last line from holding one lone word. */
+  text-wrap: pretty;
+}
+.pause-why span {
+  display: block;
 }
 .pause-panel .result-actions {
   margin-top: 20px;
