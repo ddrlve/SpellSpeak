@@ -3,7 +3,7 @@
  * thread, so the game keeps 60 fps while the model decodes.
  */
 import * as ort from "onnxruntime-web/wasm";
-import { fetchAll, MODEL_FILES, MODEL_SHAPE } from "./models";
+import { fetchAll, HOTWORDS, MODEL_FILES, MODEL_SHAPE } from "./models";
 import type { FromWorker, ToWorker } from "./protocol";
 import { Zipformer, type ZipformerStream } from "./zipformer";
 
@@ -41,7 +41,10 @@ self.onmessage = async (ev: MessageEvent<ToWorker>) => {
     if (m.type === "load") await load(m.base);
     else if (m.type === "start") {
       if (!model) throw new Error("Model not loaded");
-      stream = model.createStream();
+      const hotwords = m.hotwords?.filter(Boolean);
+      stream = model.createStream(
+        hotwords?.length ? { hotwords, beam: HOTWORDS.beam, hotwordScore: HOTWORDS.score } : {},
+      );
       computeMs = 0;
       audioSamples = 0;
       pending = 0;

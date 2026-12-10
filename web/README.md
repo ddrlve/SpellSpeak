@@ -17,6 +17,17 @@ Hugging Face  model weights, pinned commit, downloaded once and kept in the Cach
 
 The browser model is the Kroko community streaming zipformer (`sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`, CC-BY-SA 4.0, [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), set in `src/asr/models.ts`. It replaced the LibriSpeech model the Python backend uses (`backend/jalur_a.py`): on our own Indonesian accented clips (`data/own`, 65 single words, 1 speaker) it wrote the asked word 38 times against 31, with greedy search and half the compute. Modified beam search did not help it. Its chunks are 1.28 s instead of 0.32 s, so the live text moves in bigger steps. This is a small sample from one speaker; re-check with more speakers.
 
+Spell turns use hotword biasing (`src/asr/hotwords.ts`): beam search (4) gives a bonus to text that spells the words of the line on screen, set by `HOTWORDS` in `src/asr/models.ts`. Word practice stays unbiased, so a minimal pair is not pushed toward the asked word. Word error rate with the game's word matching (`npm run eval:hotwords`, Dec 2026):
+
+| Clips | Greedy, no bias | Beam 4 + bias 0.5 (in use) | Beam 4 + bias 1.0 |
+| --- | --- | --- | --- |
+| S01, 65 single words | 44.6% | 33.8% | 20.0% |
+| S02, 65 single words | 27.7% | 15.4% | 3.1% |
+| S02, 56 spell lines | 15.0% | 10.7% | 5.0% |
+| False accept: S02 word clip written as its biased minimal pair | 6 of 62 | 9 of 62 | 21 of 62 |
+
+Bias 1.0 lowers WER most but makes the decoder write the expected word when a minimal pair was said, so a misread word would pass. Compute goes up about 13% (RTF 0.109 to 0.123 in Node, 1 thread). Two speakers only; re-check with more.
+
 `npm run check:asr` proves the browser code gives the same transcripts as the Python pipeline on the reference clips in `tools/fixtures/reference.json` (made by `tools/make_reference.py`).
 
 ## Commands
@@ -27,6 +38,7 @@ The browser model is the Kroko community streaming zipformer (`sherpa-onnx-strea
 | `npm run dev` | Dev server on http://localhost:5173. Models are served from `../models` (run `python backend/download_models.py` once) |
 | `npm test` | Unit tests: fbank vs kaldi reference, word alignment and WER, resampler, content |
 | `npm run check:asr` | Browser ASR code in Node vs the Python transcripts. Exit code 1 on any difference |
+| `npm run eval:hotwords` | WER per speaker on `data/own` for greedy, beam and hotword settings, plus the false accept test. Edit `CONFIGS` in the script or pass it as JSON in the `CONFIGS` env var |
 | `npm run build` | Type check and production build into `dist/` |
 | `npm run preview` | Serve the production build. Models come from Hugging Face, as on Vercel |
 | `node tools/e2e.mjs <url> <wav> <outDir> [msedge\|chrome] [full]` | Starts the level 1 run in a real browser with Chromium's fake mic fed from a WAV: result over the ghoul, next spell without a button, pause, locked spell list. `full` plays the whole run to the summary. Saves screenshots, prints console errors |
@@ -59,7 +71,7 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 
 | Path | Content |
 | --- | --- |
-| `src/asr/` | fbank, zipformer greedy decoder, worker, model download and cache |
+| `src/asr/` | fbank, zipformer decoder (greedy, or beam search with hotword biasing), worker, model download and cache |
 | `src/audio/` | Mic capture, AudioWorklet, resampler, WAV replay |
 | `src/reading/` | Live and final word alignment, WER |
 | `src/game/` | Spell book (`spells.ts`, 14 spells x 4 levels), content (levels, respellings, hints), level run rules (`run.ts`: order, HP, damage, summary), listening turn logic, progress and export, sounds, local example voice |
