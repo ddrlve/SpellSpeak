@@ -18,7 +18,6 @@ import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, fill, h, icon } from "./dom";
 import { mapScreen, selectChapter, stars } from "./map";
 import { openPractice } from "./practice";
-import { transcriptBox } from "./transcript";
 import { explain, muteButton, readingScreen, TURN_SECONDS } from "./reading";
 
 type State = "waiting" | "listening" | "casting" | "paused" | "summary";
@@ -55,11 +54,8 @@ function popTitle(r: TurnResult): string {
   }
   if (r.hpAfter === 0) return r.stars === 3 ? "Sempurna! Hantu lenyap" : "Hantu lenyap!";
   if (r.damage === 0) return "Mantranya padam";
-  return ["Hantu menyerangmu!", "Sepertiga nyawa hantu hilang", "Setengah nyawa hantu hilang!", "Sempurna!"][r.stars];
+  return ["Mantranya lemah", "Sepertiga nyawa hantu hilang", "Setengah nyawa hantu hilang!", "Sempurna!"][r.stars];
 }
-
-/** Space (CSS px) between the top of a head and the HP bar above it. */
-const HP_GAP = 22;
 
 export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const chapter = CHAPTERS[chapterIndex];
@@ -112,9 +108,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const meTrail = h("i.hp-trail");
   const meBar = h("span.hp", { role: "meter", "aria-label": "Nyawamu", "aria-valuemin": "0", "aria-valuemax": String(PLAYER_HP) }, meTrail, meFill);
   const meNum = h("span.me-num");
-  const meHp = h("div.foe-hp.me-hp", {}, h("img.me-heart", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }), h("span.me-label", {}, "Kamu"), meBar, meNum);
-  /** Holder that follows the cat witch's head; the bar inside keeps its own shake animation. */
-  const me = h("div.me", {}, meHp);
+  const meHp = h("div.foe-hp.me-hp", {}, h("img.me-heart", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }), h("span", {}, "Kamu"), meBar, meNum);
 
   /** A heart with the HP lost rises from the cat witch and fades. */
   const floatHurt = (lost: number) => {
@@ -125,9 +119,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       h("img", { src: `${import.meta.env.BASE_URL}assets/heart.png`, alt: "" }),
       `-${lost}`,
     );
-    // Starts just above her HP bar, which sits on her hat.
     el.style.left = `${Math.round(a.x)}px`;
-    el.style.top = `${Math.round(a.y - HP_GAP - me.offsetHeight - 24)}px`;
+    el.style.top = `${Math.round(a.y)}px`;
     hurtLayer.append(el);
     el.addEventListener("animationend", () => el.remove());
   };
@@ -183,27 +176,21 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     pop.classList.remove("show");
   };
 
-  /** Puts `el` centred just above a head point, kept on screen and below the top bar. */
-  const placeOver = (el: HTMLElement, at: { x: number; y: number }) => {
-    const half = el.offsetWidth / 2 + 8;
-    const x = Math.min(Math.max(at.x, half), window.innerWidth - half);
-    // Never under the top bar; then it may cover the top of the head, which is fine.
-    const y = Math.max(at.y - HP_GAP, 62 + el.offsetHeight);
-    el.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
-  };
-
   // The HUD stays where the ghoul was last seen, so "Hantu lenyap!" stays readable while it dissolves.
   let lastAnchor: { x: number; y: number } | null = null;
   let raf = 0;
   const follow = () => {
     raf = requestAnimationFrame(follow);
-    if (!me.hidden) placeOver(me, app.stage.catAnchor());
     const a = app.stage.ghoulAnchor();
     foeHp.classList.toggle("gone", !a);
     if (a) lastAnchor = a;
     if (!lastAnchor) return;
     foe.hidden = false;
-    placeOver(foe, lastAnchor);
+    const half = foe.offsetWidth / 2 + 8;
+    const x = Math.min(Math.max(lastAnchor.x, half), window.innerWidth - half);
+    // Never under the top bar; then it may cover the top of the head, which is fine.
+    const y = Math.max(lastAnchor.y, 62 + foe.offsetHeight);
+    foe.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(y)}px, 0) translate(-50%, -100%)`;
   };
   raf = requestAnimationFrame(follow);
 
@@ -226,14 +213,13 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   );
   const spellHead = h("p.spell-head");
   const sentenceBox = h("div.sentence-box");
-  const tr = transcriptBox();
+  const heard = h("p.heard", { "aria-live": "polite" });
   const meter = h("div.meter", { "aria-hidden": "true" }, ...Array.from({ length: 7 }, () => h("i")));
   const action = h("button.btn.btn-primary.btn-cast", { type: "button" });
   const hint = h("p.hint");
-  // The pause is a modal over the dimmed battle: the scene and the sheet stay as they are.
-  const pausePanel = h("dialog.pause-panel", { "aria-labelledby": "pause-title" }) as HTMLDialogElement;
+  const pausePanel = h("div.pause-panel", { hidden: true });
   const summaryBox = h("div.run-summary", { hidden: true });
-  const parchment = h("div.parchment.run-sheet", {}, tr.button, track, tr.panel, spellHead, sentenceBox, h("div.controls", {}, meter, action), hint, summaryBox);
+  const parchment = h("div.parchment.run-sheet", {}, track, spellHead, sentenceBox, heard, h("div.controls", {}, meter, action), hint, pausePanel, summaryBox);
   const pauseBtn = h("button.btn.btn-ghost", { type: "button" });
 
   const paint = () => {
@@ -274,7 +260,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     });
     clear(sentenceBox);
     sentenceBox.append(sentence);
-    tr.set("");
+    heard.textContent = "";
     clear(where);
     where.append(h("span.where-title", {}, chapter.title), ` Mantra ${at + 1} dari ${order.length}`);
     [...track.children].forEach((pip, k) => pip.classList.toggle("now", k === at));
@@ -298,7 +284,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       lastCursor = live.cursor;
       lastAdvanceAt = performance.now();
     }
-    tr.set(text);
+    heard.textContent = text ? `Terdengar: ${text}` : "";
   };
 
   const paintFinal = (a: FinalAlignment) => {
@@ -412,17 +398,15 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     (track.children[at] as HTMLElement).dataset.stars = String(r.stars);
     if (r.correct < r.total) sfx.soft();
 
-    sfx.spell(s.spell.id, s.spell.element, r.power);
     await app.stage.releaseSpell(r.power);
     if (!alive) return;
     hp = r.hpAfter;
     setHp(hp / GHOUL_HP);
     showPop(r);
-    if (s.spell.kind === "attack" && r.damage > 0 && hp > 0) sfx.hit(r.stars);
     // Shards that got through already hit the witch in the defense animation.
     if (s.spell.kind === "defense") hurtPlayer(r);
     if (s.spell.kind === "attack" && r.damage > 0 && hp === 0) {
-      sfx.banish();
+      sfx.win();
       await wait(350);
       await app.stage.banishGhoul();
       if (!alive) return;
@@ -430,15 +414,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       if (at < order.length - 1) await nextGhoul();
       return;
     }
-    if (r.blocked === SHARDS) sfx.shield();
-    if (s.spell.kind === "attack") {
-      // The ghoul survived: it strikes back at the witch.
-      sfx.lunge();
-      app.stage.ghoulAttack();
-      await wait(380);
-      if (!alive) return;
-      hurtPlayer(r);
-    }
+    if (r.blocked === SHARDS) sfx.win();
+    // Attacks are never answered: the ghoul only strikes on defense turns.
     await wait(POP_MS);
   };
 
@@ -446,7 +423,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     if (r.playerDamage <= 0) return;
     playerHp = r.playerHpAfter;
     setPlayerHp(playerHp, r.playerDamage);
-    sfx.hurt();
+    sfx.soft();
   };
 
   // ------------------------------------------------------------ pause
@@ -454,7 +431,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const showPausePanel = () => {
     clear(pausePanel);
     pausePanel.append(
-      h("h2#pause-title.pause-title", {}, pauseReason ? "Permainan berhenti sebentar" : "Permainan dijeda"),
+      h("p.pause-title", {}, pauseReason ? "Permainan berhenti sebentar" : "Permainan dijeda"),
       h("p.pause-why", {}, pauseReason || `Kamu di mantra ${at + 1} dari ${order.length}. Lanjutkan kapan saja.`),
       h(
         "div.result-actions",
@@ -464,7 +441,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       ),
       h("p.pause-note", {}, "Bintang level ini disimpan setelah mantra terakhir."),
     );
-    if (!pausePanel.open) pausePanel.showModal();
+    pausePanel.hidden = false;
     (pausePanel.querySelector(".btn-primary") as HTMLButtonElement).focus();
   };
 
@@ -478,7 +455,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
         resume = null;
         pauseWanted = false;
         pauseReason = "";
-        if (pausePanel.open) pausePanel.close();
+        pausePanel.hidden = true;
         sfx.tap();
         done();
       };
@@ -539,7 +516,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
-    me.hidden = true;
+    meHp.hidden = true;
     paint();
     await app.stage.catFall();
     if (!alive) return;
@@ -565,7 +542,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     state = "summary";
     cancelAnimationFrame(raf);
     foe.hidden = true;
-    me.hidden = true;
+    meHp.hidden = true;
     paint();
     await app.stage.ghoulFlee();
     if (!alive) return;
@@ -672,7 +649,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       techDetails(sum, results),
     );
     summaryBox.hidden = false;
-    if (pausePanel.open) pausePanel.close();
+    pausePanel.hidden = true;
     paint();
     parchment.scrollTop = 0;
   };
@@ -699,11 +676,6 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     else if (state === "paused") resume?.();
   };
   window.addEventListener("keydown", onKey);
-  // Escape in the pause popup resumes (the browser would otherwise just close it).
-  pausePanel.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    resume?.();
-  });
   // Switching tabs pauses: the run should not go on without the player.
   const onVisibility = () => document.hidden && requestPause();
   document.addEventListener("visibilitychange", onVisibility);
@@ -727,10 +699,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       { "aria-label": `${chapter.title}, level ${chapter.level}` },
       h("header.topbar", {}, pauseBtn, where, muteButton()),
       foe,
-      me,
+      meHp,
       hurtLayer,
       parchment,
-      pausePanel,
     ),
   );
   paint();

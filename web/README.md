@@ -15,7 +15,7 @@ Vercel        static files only, no server code
 Hugging Face  model weights, pinned commit, downloaded once and kept in the Cache API
 ```
 
-The browser model is the Kroko community streaming zipformer (`sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`, CC-BY-SA 4.0, [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), set in `src/asr/models.ts`. It replaced the LibriSpeech model the Python backend uses (`backend/jalur_a.py`). Its chunks are 1.28 s instead of 0.32 s, so the live text moves in bigger steps.
+The browser model is the Kroko community streaming zipformer (`sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06`, CC-BY-SA 4.0, [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), set in `src/asr/models.ts`. It replaced the LibriSpeech model the Python backend uses (`backend/jalur_a.py`): on our own Indonesian accented clips (`data/own`, 65 single words, 1 speaker) it wrote the asked word 38 times against 31, with greedy search and half the compute. Modified beam search did not help it. Its chunks are 1.28 s instead of 0.32 s, so the live text moves in bigger steps. This is a small sample from one speaker; re-check with more speakers.
 
 `npm run check:asr` proves the browser code gives the same transcripts as the Python pipeline on the reference clips in `tools/fixtures/reference.json` (made by `tools/make_reference.py`).
 
@@ -67,7 +67,7 @@ The exported JSON holds the transcript and these numbers per attempt. It never h
 | `src/ui/` | Screens: title, map, level run (`run.ts`), single spell reading, word practice, settings |
 | `tests/` | Vitest unit tests |
 | `tools/` | ASR parity check, browser smoke test, spell effect screenshots (`spells.mjs`, dev server only), reference fixtures |
-| `public/assets/` | Character, ghoul, background and effect sprites |
+| `public/assets/` | Sprites copied from `godot/assets` |
 | `design_references/` | Design prompts used as inspiration (Meadowbell, SkyPrompt). Kept local, git ignores it |
 
 ## Game modes
@@ -88,20 +88,14 @@ Then the final transcript is aligned with the scroll and each word is shown as c
 
 Modes:
 
-- **Level run** (main mode, `src/ui/run.ts`, rules in `src/game/run.ts`): a level is played as one run of all 14 spells with no button in between. The mic opens by itself for each spell; after the spell plays, the result (stars, clear words, the unclear words) floats over the ghoul next to its HP bar, then the next spell comes. A defense spell comes every third turn, when the ghoul strikes back (`RUN_ORDER`).
+- **Level run** (main mode, `src/ui/run.ts`, rules in `src/game/run.ts`): a level is played as one run of all 14 spells with no button in between. The mic opens by itself for each spell; after the spell plays, the result (stars, clear words, the unclear words) floats over the ghoul next to its HP bar, then the next spell comes. The order is two attacks, then one defense, repeated: A A D A A D A A D A A D A A (`RUN_ORDER`, the spell book on the map uses the same order).
   - Ghoul HP is 60. An attack hits by stars: 3 stars banishes the ghoul at once, 2 stars takes half of its full HP (30), 1 star a third (20), 0 stars (or a fizzle) nothing. A ghoul that survives an attack strikes the cat witch back. Defense spells do not change ghoul HP, and only a 3-star reading blocks every shard. A ghoul still standing after the last spell runs away.
-  - The cat witch has 100 HP for the whole run (bar under the top bar). Each turn she loses HP by the stars of the reading: at level 1, -12 / -8 / -5 / -0 for 0 / 1 / 2 / 3 stars; after an attack that is the ghoul striking back (none when the attack banishes it), after a defense spell the shards that got through. Every level above 1 adds 20% (rounded): level 2 is -14 / -10 / -6 / -0, level 3 -17 / -11 / -7 / -0, level 4 -19 / -13 / -8 / -0. The loss floats over the witch as a heart with the number. At 0 HP the run is lost: it ends right away, no stars are saved, and the summary offers "Coba lagi". Constants are in `src/game/run.ts` (`GHOUL_HP`, `HIT_BY_STARS`, `PLAYER_HP`, `PLAYER_HIT_BY_STARS`, `LEVEL_STEP`).
+  - The cat witch has 100 HP for the whole run (bar under the top bar). Attacks are never answered: the ghoul only strikes on the 4 defense turns, and the shards that get through hurt her by the stars of the defense reading: at level 1, -30 / -20 / -10 / -0 for 0 / 1 / 2 / 3 stars. Every level above 1 adds 20% (rounded): level 2 is -36 / -24 / -12 / -0, level 3 -42 / -28 / -14 / -0, level 4 -48 / -32 / -16 / -0. So four 0-star defenses kill her at level 1 (on the 4th), and four 1-star defenses kill her from level 3 on. The loss floats over the witch as a heart with the number. At 0 HP the run is lost: it ends right away, no stars are saved, and the summary offers "Coba lagi". Constants are in `src/game/run.ts` (`GHOUL_HP`, `HIT_BY_STARS`, `PLAYER_HP`, `PLAYER_HIT_BY_STARS`, `LEVEL_STEP`).
   - No speech for 10 s, an ASR error, the Jeda button (or Esc), or hiding the tab pauses the run; the same spell starts over after "Lanjut".
   - Stars are saved only when the last spell has been read. The next level opens when the level before was played to the end with enough stars: 14 for level 2, 21 for level 3, 28 for level 4 (`UNLOCK_STARS` in `src/game/progress.ts`). Clearing level 2 frees the bunny and level 3 the fox, each with a short story scene, and clearing every level shows an ending scene (`src/ui/friend.ts`). The summary covers the whole run: stars from all words of the run, ghouls banished, shards blocked, stars per spell, words to practise, and the technical numbers (WER over all words, lag, RTF, how each turn ended, final transcript per spell).
-- **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): on the map every spell is a card that turns over when tapped: name, kind and stars on the front, the sentence and a practise button on the back. The cards open once that level was played to the end (`canPractice` in `src/game/progress.ts`); before that they are dimmed, show a lock and do not turn. Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.
+- **Sempurnakan mantra** (single spell, `src/ui/reading.ts`): every spell of a level opens on the map once that level was played to the end (`canPractice` in `src/game/progress.ts`). Press "Mulai baca", read, then the result sheet with 1 to 3 stars, words to practise and technical details. It appears after the spell has played, and the characters always stand in the free band above the parchment.
 - **Tantangan Kilat**: offered after 2 stars in single spell mode. Time limit, the ghoul walks closer, clear words push it back. Attempts are exported with `"challenge": true`; analyse them separately, since reading fast changes the error rate.
 - **Latih kata**: single word with respelling, mouth hint, local example voice. Help grows after each miss.
-
-## Transcript, sounds, friends
-
-- **Transcript**: the round icon in the corner of the reading sheet opens the full live transcript under the header and hides it again (`src/ui/transcript.ts`). The choice is saved. The text is display only.
-- **Sound effects** are synthesised in `src/game/sfx.ts` (no audio files): one sound per element, hit, hurt, banish, shield, card flip. While the mic is open only the word chime plays (`sfx.micOpen`, set by `src/game/listen.ts`), so the game does not talk into its own microphone.
-- **Friends** (bunny, fox) blink with eyes measured on their sprites (`FRIEND_FACES` in `src/scene/poses.ts`); every character keeps its own random blink rhythm.
 
 ## Not done yet
 

@@ -282,6 +282,9 @@ export function readingScreen(root: HTMLElement, scrollId: string): () => void {
           if (!alive) return;
           app.stage.celebrate();
         });
+      } else if (spell.kind === "attack") {
+        // Attacks are never answered: the ghoul only strikes on defense spells.
+        if (n > 0) sfx.hit(n);
       } else {
         sfx.lunge();
         window.setTimeout(() => alive && sfx.hurt(), 360);

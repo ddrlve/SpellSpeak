@@ -13,9 +13,10 @@ import type { FinalAlignment, WordResult } from "../reading/align";
 export { shardsBlocked };
 
 /**
- * Spell order inside a run. The ghoul strikes back every third turn, so a
- * defense spell comes up there; the storm closes the run. The spell book keeps
- * its own order (spells.ts).
+ * Spell order inside a run: two attacks, then one defense, repeated
+ * (A A D A A D A A D A A D A A, 10 attacks and 4 defenses). The ghoul only
+ * strikes on the defense turns; the storm closes the run. The spell book
+ * (spells.ts) lists the spells in this same order.
  */
 export const RUN_ORDER: SpellId[] = [
   "fire_burn",
@@ -45,16 +46,15 @@ export const HIT_BY_STARS = [0, GHOUL_HP / 3, GHOUL_HP / 2, GHOUL_HP] as const;
 /** The cat witch's HP for the whole run. At 0 the run is lost. */
 export const PLAYER_HP = 100;
 /**
- * HP the witch loses on a turn at level 1, by the stars of that reading:
- * 0, 1, 2, 3 stars. After an attack the ghoul strikes back if it survived
- * (a 3-star attack banishes it, so it never does); after a defense spell the
- * shards that got through hit her.
+ * HP the witch loses on a defense turn at level 1, by the stars of the defense
+ * reading: 0, 1, 2, 3 stars. Attack turns never hurt her: the ghoul only
+ * strikes on defense turns, and the shards that get through the shield hit her.
  */
-export const PLAYER_HIT_BY_STARS = [12, 8, 5, 0] as const;
+export const PLAYER_HIT_BY_STARS = [30, 20, 10, 0] as const;
 /** Each level above 1 makes those hits this much harder (0.2 = 20% more per level, rounded). */
 export const LEVEL_STEP = 0.2;
 
-/** HP the witch loses for a reading with this many stars at this level (1 to 4). */
+/** HP the witch loses for a defense reading with this many stars at this level (1 to 4). */
 export function playerHitFor(stars: number, level = 1): number {
   const base = PLAYER_HIT_BY_STARS[Math.max(0, Math.min(3, stars))];
   return Math.round(base * (1 + LEVEL_STEP * (Math.max(1, level) - 1)));
@@ -89,7 +89,7 @@ export interface TurnResult {
   blocked: number;
   /** Ghoul HP after this turn; 0 means it was banished by this turn. */
   hpAfter: number;
-  /** HP the witch lost this turn: the ghoul's counter strike, or shards that got through. */
+  /** HP the witch lost this turn: the shards that got through a defense spell. Always 0 on an attack. */
   playerDamage: number;
   /** Witch HP after this turn; 0 means the run is lost. */
   playerHpAfter: number;
@@ -104,9 +104,9 @@ type TurnScore = Pick<TurnResult, "correct" | "total" | "stars" | "power" | "dam
 /**
  * Scores one finished reading. `hp` is the ghoul's HP and `playerHp` the
  * witch's HP before the spell.
- * Attack: the ghoul loses HP by stars; if it is still standing it strikes back.
- * Defense: the shield stops shards by power; the shards that get through hurt the witch.
- * Either way the witch's loss comes from the stars and the level (playerHitFor).
+ * Attack: the ghoul loses HP by stars and does not strike back.
+ * Defense: the shield stops shards by power; the shards that get through hurt
+ * the witch by the stars and the level (playerHitFor).
  */
 export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number, playerHp = PLAYER_HP, level = 1): TurnScore {
   const total = alignment.words.length;
@@ -117,7 +117,7 @@ export function scoreTurn(scroll: Scroll, alignment: FinalAlignment, hp: number,
   const damage = attack ? damageFor(stars, power) : 0;
   const hpAfter = Math.max(0, hp - damage);
   const blocked = attack ? 0 : shardsBlocked(power);
-  const playerDamage = attack && hpAfter === 0 ? 0 : playerHitFor(stars, level);
+  const playerDamage = attack ? 0 : playerHitFor(stars, level);
   return {
     correct,
     total,

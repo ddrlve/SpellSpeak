@@ -26,11 +26,14 @@ describe("run order", () => {
     expect([...RUN_ORDER].sort()).toEqual(SPELLS.map((s) => s.id).sort());
   });
 
-  it("starts and ends with an attack and never puts two defense spells in a row", () => {
+  it("plays two attacks, then one defense, until all 14 spells are read", () => {
     const kinds = runScrolls(CHAPTERS[0]).map((s) => s.spell.kind);
-    expect(kinds[0]).toBe("attack");
-    expect(kinds.at(-1)).toBe("attack");
-    for (let i = 1; i < kinds.length; i++) expect(kinds[i] === "defense" && kinds[i - 1] === "defense", `turn ${i + 1}`).toBe(false);
+    expect(kinds).toHaveLength(14);
+    kinds.forEach((k, i) => expect(k, `turn ${i + 1}`).toBe(i % 3 === 2 ? "defense" : "attack"));
+  });
+
+  it("lists the spell book in the run order", () => {
+    expect(SPELLS.map((s) => s.id)).toEqual(RUN_ORDER);
   });
 
   it("gives every level its own scrolls in the run order", () => {
@@ -142,34 +145,35 @@ describe("the ghoul hurts the witch", () => {
   const attack = CHAPTERS[3].scrolls.find((s) => s.spell.id === "stones_crush")!;
   const wall = CHAPTERS[0].scrolls.find((s) => s.spell.id === "stones_wall")!;
 
-  it("strikes back after an attack it survives: -12 / -8 / -5 for 0 / 1 / 2 stars at level 1", () => {
-    expect(PLAYER_HIT_BY_STARS).toEqual([12, 8, 5, 0]);
-    expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP, 100, 1)).toMatchObject({ stars: 2, playerDamage: 5, playerHpAfter: 95 });
-    expect(scoreTurn(attack, readMissing(attack, 2), GHOUL_HP, 100, 1)).toMatchObject({ stars: 1, playerDamage: 8 });
-    expect(scoreTurn(attack, readMissing(attack, 5), GHOUL_HP, 100, 1)).toMatchObject({ stars: 0, playerDamage: 12 });
+  it("never strikes back after an attack, whatever the stars or level", () => {
+    for (let miss = 0; miss <= 5; miss++)
+      for (let level = 1; level <= 4; level++)
+        expect(scoreTurn(attack, readMissing(attack, miss), GHOUL_HP, 100, level)).toMatchObject({ playerDamage: 0, playerHpAfter: 100 });
   });
 
-  it("does not strike back when the attack banishes it", () => {
-    expect(scoreTurn(attack, readMissing(attack, 1), GHOUL_HP / 2, 100).playerDamage).toBe(0);
-    expect(scoreTurn(attack, readMissing(attack, 0), GHOUL_HP, 100, 4).playerDamage).toBe(0);
+  it("hurts only on defense turns in a whole run", () => {
+    const turns = playRun(runScrolls(CHAPTERS[0]), () => "hello");
+    for (const t of turns) if (t.scroll.spell.kind === "attack") expect(t.playerDamage).toBe(0);
+    expect(turns.filter((t) => t.playerDamage > 0).every((t) => t.scroll.spell.kind === "defense")).toBe(true);
   });
 
-  it("hurts by the stars of a defense reading too, and not at all at 3 stars", () => {
+  it("hurts by the stars of a defense reading, and not at all at 3 stars", () => {
+    expect(PLAYER_HIT_BY_STARS).toEqual([30, 20, 10, 0]);
     const miss = scoreTurn(wall, finalAlignment(normalizeWords(wall.text), "hello"), GHOUL_HP, 100, 1);
-    expect(miss).toMatchObject({ blocked: 0, playerDamage: 12, playerHpAfter: 88 });
+    expect(miss).toMatchObject({ blocked: 0, playerDamage: 30, playerHpAfter: 70 });
     expect(scoreTurn(wall, finalAlignment(normalizeWords(wall.text), wall.text), GHOUL_HP, 100, 4).playerDamage).toBe(0);
   });
 
   it("hits harder at higher levels", () => {
     for (let stars = 0; stars < 3; stars++)
       for (let level = 2; level <= 4; level++) expect(playerHitFor(stars, level)).toBeGreaterThanOrEqual(playerHitFor(stars, level - 1));
-    expect(playerHitFor(0, 4)).toBe(Math.round(12 * (1 + 3 * LEVEL_STEP)));
+    expect(playerHitFor(0, 4)).toBe(Math.round(30 * (1 + 3 * LEVEL_STEP)));
     expect(playerHitFor(0, 4)).toBeGreaterThan(playerHitFor(0, 1));
     expect(playerHitFor(3, 4)).toBe(0);
   });
 
   it("never takes the witch below 0", () => {
-    expect(scoreTurn(attack, readMissing(attack, 5), GHOUL_HP, 5).playerHpAfter).toBe(0);
+    expect(scoreTurn(wall, finalAlignment(normalizeWords(wall.text), "hello"), GHOUL_HP, 5).playerHpAfter).toBe(0);
   });
 
   it("lets at least one shard through unless the reading is fully clear", () => {
@@ -184,6 +188,14 @@ describe("losing a run", () => {
     const sum = summarize(turns);
     expect(turns.length).toBeLessThan(RUN_ORDER.length);
     expect(sum).toMatchObject({ lost: true, playerHp: 0, banished: 0 });
+  });
+
+  it("falls on the 4th defense at level 1 when every reading misses, and survives 1-star defenses", () => {
+    expect([0, 1, 2, 3].map((n) => playerHitFor(n, 4))).toEqual([48, 32, 16, 0]);
+    const turns = playRun(runScrolls(CHAPTERS[0]), () => "hello");
+    expect(turns.filter((t) => t.scroll.spell.kind === "defense")).toHaveLength(4);
+    expect(turns.at(-1)!.scroll.spell.kind).toBe("defense");
+    expect(4 * playerHitFor(1, 1)).toBeLessThan(PLAYER_HP);
   });
 
   it("is survived by a fully clear run with all HP left", () => {
