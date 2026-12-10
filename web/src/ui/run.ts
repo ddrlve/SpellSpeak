@@ -793,7 +793,7 @@ function starGate(chapterIndex: number): HTMLElement {
   const need = progress.starsNeeded(chapterIndex);
   if (progress.isUnlocked(chapterIndex + 1)) return h("p.unlock", {}, icon("play"), `Level ${next.level} sudah terbuka: ${next.title}`);
   if (progress.readyToOpen(chapterIndex + 1))
-    return h("p.unlock.ready", {}, icon("lock"), `${got}/${need} bintang! Level ${next.level} siap dibuka di peta.`);
+    return h("p.unlock.ready", {}, icon("lock"), `${got} bintang, cukup untuk Level ${next.level}! Siap dibuka di peta.`);
   return h(
     "div.star-gate",
     {},
