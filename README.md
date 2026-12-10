@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/spellspeak-hero.svg" alt="A wizard casts the word think at a monster. Phoneme runes show /θ/ heard as /t/ in orange, the other sounds in green." width="100%">
+  <img src="docs/assets/spellspeak-hero-update.svg" alt="SpellSpeak banner: the cat witch with a star wand in a sunny forest, the SpellSpeak title, Speech Recognition Kelompok 5, team Dian, Vania, Vanny, Luiza, Catherine Zaneta, Catherine Sharon, and the tagline Real-time local English pronunciation trainer." width="100%">
 </p>
 
 # SpellSpeak
@@ -41,10 +41,10 @@ You need enough stars in a level to open the next one (14, 21 and 28 stars for l
 
 | Level | Name | What changes |
 | --- | --- | --- |
-| 1 | Hutan Bisik | Short spells, three to four words |
-| 2 | Lembah Angin | Same effects, longer spells |
-| 3 | Menara Bulan | Rarer words such as scorch, fracture, boulders |
-| 4 | Gua Gema | The longest spells and the hardest words |
+| 1 | Hutan Pagi | Short spells, three to four words |
+| 2 | Lembah Senja | Same effects, longer spells |
+| 3 | Rawa Bintang | Rarer words such as scorch, fracture, boulders |
+| 4 | Rimba Gerhana | The longest spells and the hardest words |
 
 ## Why
 
