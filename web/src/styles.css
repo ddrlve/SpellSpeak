@@ -2428,6 +2428,108 @@ button.run-spell:active {
   color: var(--ink-soft);
 }
 
+/* ------------------------------------------------------------------ own voice playback */
+
+/* "Dengar suaramu" on the result sheet: the pill fills from left to right while the clip plays. */
+.voice-btn {
+  --p: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: center;
+  align-self: center;
+  margin: 12px auto 0;
+  min-height: 40px;
+  padding: 0 14px 0 6px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background:
+    linear-gradient(90deg, rgba(90, 63, 182, 0.16) calc(var(--p) * 100%), transparent 0),
+    rgba(44, 35, 64, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(44, 35, 64, 0.1);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 14.5px;
+  cursor: pointer;
+  transition: transform 0.15s var(--ease-out);
+}
+.voice-btn:active {
+  transform: scale(0.97);
+}
+.vb-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--robe);
+  color: var(--cream);
+}
+.vb-icon .icon,
+.voice-dot .icon {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+}
+.vb-time {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* Speaker while idle, pause while playing. */
+.voice-btn .icon-pause,
+.voice-dot .icon-pause,
+.voice-btn[aria-pressed="true"] .icon-speaker,
+.voice-dot[aria-pressed="true"] .icon-speaker {
+  display: none;
+}
+.voice-btn[aria-pressed="true"] .icon-pause,
+.voice-dot[aria-pressed="true"] .icon-pause {
+  display: block;
+}
+.result-head + .voice-btn {
+  display: flex;
+  width: fit-content;
+}
+/* Small round play button next to a spell in the run summary; a ring shows how far the clip is. */
+.run-spells li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-spells li > .run-spell {
+  flex: 1;
+  min-width: 0;
+}
+.voice-dot {
+  --p: 0;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #fbf2da 82%, transparent 84%),
+    conic-gradient(var(--robe) calc(var(--p) * 360deg), rgba(44, 35, 64, 0.12) 0);
+  color: var(--robe);
+  cursor: pointer;
+  transition: transform 0.15s var(--ease-out);
+}
+.voice-dot::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+}
+.voice-dot:active {
+  transform: scale(0.92);
+}
 .misses {
   margin-left: 0 !important;
   padding: 0 0.5em;

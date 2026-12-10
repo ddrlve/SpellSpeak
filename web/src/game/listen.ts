@@ -4,7 +4,9 @@
  * (trailing blank frames, time), plus "every word of the scroll was heard".
  */
 import type { Asr, Final, Partial } from "../asr/client";
+import { ClipRecorder } from "../audio/clip";
 import type { MicListener } from "../audio/mic";
+import { playback } from "../audio/playback";
 import { sfx } from "./sfx";
 
 export interface AudioSource {
@@ -19,6 +21,8 @@ export interface Outcome {
   reason: EndReason;
   /** Lag samples in ms, one per transcript change. */
   lags: number[];
+  /** The player's voice in this turn, 16 kHz, in memory only (for "Dengar suaramu"). */
+  audio: Float32Array;
   error?: string;
 }
 
@@ -46,6 +50,9 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
   let reason: EndReason = "manual";
   let completeTimer: number | null = null;
   const t0 = performance.now();
+  const clip = new ClipRecorder();
+  // A recording that is still playing would go straight back into the mic.
+  playback.stop();
   // While the mic is open the game plays no sound effects (only the word chime), so it never hears itself.
   sfx.micOpen(true);
   let resolveDone!: (v: Outcome) => void;
@@ -74,14 +81,14 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
       if (heard && p.trailingBlankFrames >= o.silenceFrames) end("silence");
     },
     onFinal(final) {
-      resolveDone({ final, reason, lags });
+      resolveDone({ final, reason, lags, audio: clip.take() });
     },
     onError(message) {
       ended = true;
       source.stop();
       sfx.micOpen(false);
       window.clearInterval(clock);
-      resolveDone({ final: { text: "", audioSeconds: 0, computeMs: 0 }, reason: "error", lags, error: message });
+      resolveDone({ final: { text: "", audioSeconds: 0, computeMs: 0 }, reason: "error", lags, audio: new Float32Array(0), error: message });
     },
   });
 
@@ -95,6 +102,8 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
     .listen((samples, level, at) => {
       if (ended) return;
       o.onLevel(level);
+      // Copy before the push: the ASR worker takes over the original buffer.
+      clip.push(samples);
       asr.push(samples, at);
     })
     .catch((e: unknown) => {
@@ -106,6 +115,7 @@ export function listen(asr: Asr, source: AudioSource, o: ListenOptions): Turn {
         final: { text: "", audioSeconds: 0, computeMs: 0 },
         reason: "error",
         lags,
+        audio: new Float32Array(0),
         error: (e as { kind?: string }).kind ?? String(e),
       });
     });

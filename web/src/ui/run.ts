@@ -19,6 +19,8 @@ import { clear, fill, h, icon } from "./dom";
 import { mapScreen, selectChapter, stars } from "./map";
 import { openPractice } from "./practice";
 import { transcriptBox } from "./transcript";
+import { voiceIcon } from "./voice";
+import { playback } from "../audio/playback";
 import { explain, muteButton, readingScreen, TURN_SECONDS } from "./reading";
 
 type State = "waiting" | "listening" | "casting" | "paused" | "summary";
@@ -65,6 +67,8 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   const chapter = CHAPTERS[chapterIndex];
   const order = runScrolls(chapter);
   const results: TurnResult[] = [];
+  /** The player's voice per turn, same order as results; in memory only. */
+  const clips: Float32Array[] = [];
   /** Spell cards this run opened on the map (read here for the first time). */
   let freshCards = 0;
   let state: State = "waiting";
@@ -387,6 +391,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       reason: o.reason,
     };
     results.push(r);
+    clips.push(o.audio);
     progress.record(
       {
         at: new Date().toISOString(),
@@ -628,7 +633,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
       h(
         "ol.run-spells",
         {},
-        ...results.map((r) => {
+        ...results.map((r, k) => {
           const open = progress.canPractice(chapter.id, r.scroll.id);
           const body = [
             h("span.rs-name", {}, r.scroll.spell.name),
@@ -641,6 +646,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
             open
               ? h("button.run-spell", { type: "button", onclick: () => app.show((root2) => readingScreen(root2, r.scroll.id)) }, ...body)
               : h("span.run-spell.locked", {}, ...body),
+            voiceIcon(clips[k], r.scroll.spell.name),
           );
         }),
       ),
@@ -753,6 +759,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
 
   return () => {
     alive = false;
+    playback.stop();
     abortTurn?.();
     turn?.cancel();
     timers.forEach((id) => window.clearTimeout(id));
