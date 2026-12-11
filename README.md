@@ -146,6 +146,18 @@ results/   JSON and CSV written by notebooks and scripts
 - [docs/USER_TESTING.md](docs/USER_TESTING.md): tasks, questionnaire and interview for real testers
 - [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md): the original design intent
 
+## Links
+
+| What | Link |
+| --- | --- |
+| Play the game | [spell-speak.vercel.app](https://spell-speak.vercel.app/) |
+| Source code | [github.com/ddrlve/SpellSpeak](https://github.com/ddrlve/SpellSpeak) |
+| Browser ASR model (Kroko streaming zipformer, CC-BY-SA 4.0) | [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR), [sherpa-onnx conversion](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06) |
+| Python backend ASR model (streaming zipformer) | [sherpa-onnx-streaming-zipformer-en-2023-06-26](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26) |
+| Phoneme model | [facebook/wav2vec2-lv-60-espeak-cv-ft](https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft) |
+| Voice activity detection (Python backend) | [Silero VAD](https://github.com/snakers4/silero-vad) |
+| ASR engine | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) |
+
 ## Credits
 
 - Browser ASR model: Kroko community streaming zipformer ([Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR)), CC-BY-SA 4.0.
