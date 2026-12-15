@@ -3673,3 +3673,83 @@ dialog h2 {
 .info .btn-quiet {
   margin-top: 10px;
 }
+
+/* ------------------------------------------------------------------ battle: transcript floats above the card */
+
+/* On roomy windows the transcript is a small bubble above the sheet, between the two characters,
+   so opening it never makes the sheet taller (and never shrinks the characters). */
+@media (min-width: 700px) and (min-height: 520px) {
+  .run-sheet {
+    overflow: visible;
+    /* The unroll clip would cut the bubble off once the animation has ended. */
+    animation-fill-mode: backwards;
+  }
+  .run-sheet .tr-panel {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 12px);
+    width: min(420px, 48%);
+    transform: translateX(-50%);
+    transform-origin: 50% 100%;
+    display: block;
+    grid-template-rows: none;
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      opacity 0.22s ease,
+      visibility 0s linear 0.22s;
+  }
+  .run-sheet .tr-panel[data-open="true"] {
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+  .run-sheet .tr-clip {
+    overflow: visible;
+  }
+  /* Just the words, no box and no label: light text with a soft shadow so it reads on every backdrop. */
+  .run-sheet .tr-card {
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    background: none;
+    box-shadow: none;
+    transform: translateY(6px);
+    transform-origin: 50% 100%;
+    text-align: center;
+  }
+  .run-sheet .tr-panel[data-open="true"] .tr-card {
+    transform: none;
+  }
+  .run-sheet .tr-label {
+    display: none;
+  }
+  .run-sheet .tr-head {
+    justify-content: center;
+    min-height: 0;
+  }
+  .run-sheet .tr-head:has(.tr-voice:empty) {
+    display: none;
+  }
+  .run-sheet .tr-text {
+    max-height: 3.2em;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: #fff;
+    text-shadow:
+      0 1px 3px rgba(20, 10, 40, 0.85),
+      0 0 14px rgba(20, 10, 40, 0.65);
+  }
+  .run-sheet .tr-text:empty::before {
+    color: rgba(255, 255, 255, 0.8);
+  }
+  /* One line of the mantra is the same height in every level, whatever size it was fitted to. */
+  .run-sheet .sentence-box {
+    min-height: calc(1.55 * clamp(25px, 3.3vw, 40px));
+    display: grid;
+    align-items: center;
+  }
+}
