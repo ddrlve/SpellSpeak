@@ -2983,6 +2983,12 @@ dialog h2 {
   .sentence {
     font-size: clamp(22px, 6.4vw, 30px);
   }
+  /* Room for two lines in every level, so a long mantra never makes the card taller and pushes the characters up. */
+  .sentence-box {
+    display: grid;
+    align-items: center;
+    min-height: calc(2 * 1.55 * clamp(22px, 6.4vw, 30px));
+  }
   .tr-card {
     margin-top: 22px;
     padding: 8px 12px 9px;

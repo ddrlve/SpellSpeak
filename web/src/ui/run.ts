@@ -14,6 +14,7 @@ import { sfx } from "../game/sfx";
 import { KIND_LABEL, SHARDS } from "../game/spells";
 import { finalAlignment, liveProgress, normalizeWords, type FinalAlignment } from "../reading/align";
 import { followArea } from "./area";
+import { fitOneLine } from "./fit";
 import { playStory, storyBefore, storyDue } from "./friend";
 import { clear, fill, h, icon } from "./dom";
 import { mapScreen, selectChapter, stars } from "./map";
@@ -268,6 +269,11 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
   /** Words were already heard in the reading that is open now. */
   let heardWords = false;
 
+  /** Re-fits the sentence that is on screen (a new window size, or the first frame after it was added). */
+  let fitNow: () => void = () => {};
+  const onResize = () => fitNow();
+  window.addEventListener("resize", onResize);
+
   const showSpell = (s: Scroll) => {
     ref = normalizeWords(s.text);
     clear(spellHead);
@@ -284,6 +290,9 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     });
     clear(sentenceBox);
     sentenceBox.append(sentence);
+    fitNow = () => fitOneLine(sentence);
+    fitNow();
+    requestAnimationFrame(fitNow);
     tr.set("");
     clear(where);
     where.append(h("span.where-title", {}, chapter.title), ` Mantra ${at + 1} dari ${order.length}`);
@@ -826,6 +835,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     app.stage.clearFriend();
     removeReveal?.();
     window.removeEventListener("keydown", onKey);
+    window.removeEventListener("resize", onResize);
     document.removeEventListener("visibilitychange", onVisibility);
     offModel();
     offArea();

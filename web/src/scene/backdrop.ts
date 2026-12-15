@@ -16,7 +16,15 @@ const FILE: Record<string, string> = { dusk: "c1", c1: "c1", c2: "c2", c3: "c3",
  * the ground their feet should be on. Measured by eye on the art, so it is a
  * design value, not a measurement of anything.
  */
-const FOOT: Record<string, number> = { c1: 0.66, c2: 0.68, c3: 0.76, c4: 0.76 };
+const FOOT: Record<string, number> = { c1: 0.66, c2: 0.68, c3: 0.8, c4: 0.76 };
+
+/**
+ * Extra picture below the art, as a share of its height, made of the bottom of the art
+ * mirrored. The floor of these two levels starts low in the picture, so without it the
+ * picture could not rise far enough to put the floor under the feet (it would end behind
+ * the reading card). The mirrored part lies under the card and at its sides.
+ */
+const EXTEND: Record<string, number> = { c3: 0.4, c4: 0.5 };
 
 const ASPECT = 1672 / 941;
 /** The picture is drawn a little bigger than the screen so drift never shows an edge. */
@@ -67,6 +75,13 @@ export class Backdrop {
     if (!p) {
       p = this.loader.loadAsync(this.url(`bg/${key}.webp`)).then((t) => {
         t.colorSpace = THREE.SRGBColorSpace;
+        const ext = EXTEND[key] ?? 0;
+        t.userData.ext = ext;
+        if (ext > 0) {
+          t.wrapT = THREE.MirroredRepeatWrapping;
+          t.repeat.set(1, 1 + ext);
+          t.offset.set(0, -ext);
+        }
         t.anisotropy = Math.min(4, this.maxAnisotropy);
         this.textures.set(key, t);
         return t;
@@ -139,13 +154,16 @@ export class Backdrop {
     const w = h * ASPECT;
     // The picture's top edge, so its ground line lands on the feet; kept inside the
     // range where no edge of the picture shows.
-    const top = THREE.MathUtils.clamp(feetY * halfH + this.foot * h, halfH, h - halfH);
-    const y = top - h / 2;
+    const wantedExt = (this.textures.get(this.wanted)?.userData.ext as number | undefined) ?? 0;
+    const top = THREE.MathUtils.clamp(feetY * halfH + this.foot * h, halfH, h * (1 + wantedExt) - halfH);
     const maxX = (w - viewW) / 2;
     const x = THREE.MathUtils.clamp(shift * viewW, -maxX, maxX);
     for (const m of [this.under, this.over]) {
-      m.scale.set(w, h, 1);
-      m.position.set(x, y, 0);
+      // Each picture keeps its own extension, also while one fades into the other.
+      const ext = (m.material.map?.userData.ext as number | undefined) ?? 0;
+      const mh = h * (1 + ext);
+      m.scale.set(w, mh, 1);
+      m.position.set(x, top - mh / 2, 0);
     }
   }
 
