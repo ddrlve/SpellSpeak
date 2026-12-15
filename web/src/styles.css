@@ -3680,7 +3680,8 @@ dialog h2 {
 /* On roomy windows the transcript is a small bubble above the sheet, between the two characters,
    so opening it never makes the sheet taller (and never shrinks the characters). */
 @media (min-width: 700px) and (min-height: 520px) {
-  .run-sheet {
+  /* Not the end-of-level summary: that card is tall and must keep scrolling inside itself. */
+  .run-sheet:not([data-state="summary"]) {
     overflow: visible;
     /* The unroll clip would cut the bubble off once the animation has ended. */
     animation-fill-mode: backwards;
