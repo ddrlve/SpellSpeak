@@ -1,0 +1,46 @@
+{
+  "notebook": "NB04_noise_conditions",
+  "date": "2026-12-15T01:39:33+00:00",
+  "device": {
+    "name": "Tesla T4",
+    "threads": 2,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39"
+  },
+  "data": {
+    "source": "own clips + noise from demand",
+    "n_utterances": 396,
+    "speakers": 6,
+    "noise_files": 560
+  },
+  "metrics": {
+    "clean": {
+      "n": 396,
+      "per_corpus": 0.3840877914951989,
+      "wer_zipformer": 0.3787878787878788
+    },
+    "snr20": {
+      "n": 396,
+      "per_corpus": 0.4163237311385459,
+      "wer_zipformer": 0.3787878787878788
+    },
+    "snr10": {
+      "n": 396,
+      "per_corpus": 0.4876543209876543,
+      "wer_zipformer": 0.3939393939393939
+    },
+    "snr5": {
+      "n": 396,
+      "per_corpus": 0.5480109739368999,
+      "wer_zipformer": 0.43434343434343436
+    }
+  },
+  "notes": "SNR [20, 10, 5] dB, seed=0, one random noise file and offset per clip, shared across SNRs. PER: wav2vec2 greedy CTC. WER: zipformer greedy, whole clip fed at once (no real-time pacing).",
+  "versions": {
+    "torch": "2.11.0+cu130",
+    "torchaudio": "2.11.0+cu130",
+    "transformers": "5.20.2",
+    "phonemizer": "3.6.0",
+    "sherpa-onnx": "2.0.4",
+    "jiwer": "4.0.0"
+  }
+}
