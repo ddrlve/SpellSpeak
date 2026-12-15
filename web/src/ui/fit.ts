@@ -13,7 +13,7 @@ export function fitOneLine(el: HTMLElement, minPx = 24): void {
   const need = el.scrollWidth;
   const have = el.clientWidth;
   if (have === 0 || need <= have) return;
-  const size = Math.floor((base * have) / need);
+  const size = Math.floor((base * have * 0.98) / need);
   if (size >= minPx) el.style.fontSize = `${size}px`;
   else el.style.whiteSpace = "";
 }
