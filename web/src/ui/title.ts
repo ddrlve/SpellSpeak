@@ -6,6 +6,7 @@ import { followArea } from "./area";
 import { h, icon } from "./dom";
 import { mapScreen } from "./map";
 import { runScreen } from "./run";
+import { openInfo } from "./info";
 import { openSettings } from "./settings";
 
 const MB = (n: number) => (n / 1048576).toFixed(0);
@@ -76,6 +77,7 @@ export function titleScreen(root: HTMLElement): () => void {
         "div.title-chips",
         {},
         streak > 0 ? h("p.streak", { title: "Hari berturut-turut kamu membaca" }, icon("flame"), `${streak} hari berturut-turut`) : null,
+        h("button.btn.btn-ghost", { type: "button", onclick: openInfo, "aria-label": "Informasi" }, icon("info")),
         h("button.btn.btn-ghost", { type: "button", onclick: openSettings, "aria-label": "Pengaturan" }, icon("gear")),
       ),
     ),
@@ -94,21 +96,7 @@ export function titleScreen(root: HTMLElement): () => void {
         resumable ? h("p.continue-note", {}, `${CHAPTERS[next].title}, level ${CHAPTERS[next].level}`) : null,
         err,
       )),
-      played
-        ? null
-        : h(
-            "ol.how",
-            { "aria-label": "Cara main" },
-            h("li", {}, icon("mic"), h("span", {}, "Baca tiap mantra yang muncul, tanpa tombol")),
-            h("li", {}, icon("star"), h("span", {}, "Kata yang jelas menyala jadi sihir")),
-            h("li", {}, icon("bolt"), h("span", {}, "Kalahkan hantu sampai level selesai")),
-          ),
-      (foot = h(
-        "div.title-foot",
-        {},
-        loader,
-        h("p.pill.privacy", { title: "Pengenalan suara berjalan di perangkat ini" }, icon("lock"), "Suara tidak dikirim ke server"),
-      )),
+      (foot = h("div.title-foot", {}, loader)),
     ),
   );
 
@@ -120,11 +108,11 @@ export function titleScreen(root: HTMLElement): () => void {
     loader.dataset.state = m.status;
     if (m.status === "ready") status.textContent = "Telinga sihir siap";
     else if (m.status === "failed") {
-      status.textContent = "Model gagal dimuat.";
-      status.append(" ", h("button.link", { type: "button", onclick: () => app.loadModel() }, "Coba lagi"));
+      status.textContent = "Telinga sihir tertidur.";
+      status.append(" ", h("button.link", { type: "button", onclick: () => app.loadModel() }, "Bangunkan lagi"));
       loader.title = m.error;
     } else {
-      status.textContent = m.total ? `Menyiapkan telinga sihir ${MB(m.loaded)} dari ${MB(m.total)} MB` : "Menyiapkan telinga sihir";
+      status.textContent = m.total ? `Telinga sihir sedang bangun (${MB(m.loaded)} dari ${MB(m.total)} MB)` : "Telinga sihir sedang bangun";
       loader.title = "Diunduh sekali saja, lalu tersimpan di browser";
     }
   });

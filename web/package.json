@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "^5.3.0",
+    "@fontsource/fredoka": "^5.3.1",
     "@fontsource/grandstander": "^5.3.0",
     "@fontsource/mystery-quest": "^5.3.1",
     "gsap": "^3.15.1",

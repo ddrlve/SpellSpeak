@@ -275,7 +275,7 @@ dialog {
 .title {
   position: absolute;
   top: 50%;
-  right: 6vw;
+  right: 11vw;
   width: min(560px, 46vw);
   transform: translateY(-46%);
   text-align: center;
@@ -288,10 +288,12 @@ dialog {
   display: flex;
   flex-direction: column;
   /* Explicit: .logo is a <p>, and its default 1em top margin would push the title down. */
-  margin: 0 0 0.2em;
+  margin: 0 auto 0.2em;
+  width: fit-content;
+  align-items: flex-start;
   font-family: var(--font-logo);
   font-weight: 400;
-  font-size: min(27cqi, 128px);
+  font-size: min(30cqi, 160px);
   line-height: 0.92;
   white-space: nowrap;
   filter: drop-shadow(0 1px 1px rgba(15, 42, 32, 0.7)) drop-shadow(0 0 10px rgba(140, 236, 180, 0.55))
@@ -334,11 +336,9 @@ dialog {
   color: transparent;
   animation: logo-shimmer 5.5s ease-in-out 1.2s infinite;
 }
-.logo span:first-child {
-  left: -0.5em;
-}
+.logo span:first-child,
 .logo span:last-child {
-  left: 0.5em;
+  left: 0;
 }
 /* Twinkling sparks around the logo: two layers of star sprites that blink in turn. */
 .logo::before,
@@ -405,9 +405,10 @@ dialog {
   }
 }
 .tagline {
-  margin: 4px auto 28px;
-  max-width: 30ch;
-  font-size: clamp(17px, 1.6vw, 21px);
+  margin: 46px auto 28px;
+  max-width: 40ch;
+  text-wrap: balance;
+  font-size: clamp(16px, 1.5vw, 20px);
   line-height: 1.45;
   color: var(--cream);
   text-shadow: var(--shadow-text);
@@ -421,7 +422,7 @@ dialog {
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-  margin-top: 22px;
+  margin-top: 36px;
   animation: rise 0.7s var(--ease-out) 1.05s both;
 }
 .pill {
@@ -508,34 +509,6 @@ dialog {
   font-size: 15px;
   color: var(--mist);
   text-shadow: var(--shadow-text);
-}
-.how {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 26px 0 0;
-  padding: 0;
-  list-style: none;
-  animation: rise 0.7s var(--ease-out) 0.95s both;
-}
-.how li {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 10px;
-  border-radius: 16px;
-  background: var(--sage-pill);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  font-size: 14px;
-  line-height: 1.35;
-  color: var(--cream);
-}
-.how .icon {
-  width: 22px;
-  height: 22px;
-  color: var(--lumen);
 }
 
 @keyframes unblur {
@@ -2793,13 +2766,13 @@ dialog h2 {
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: max(66px, calc(env(safe-area-inset-top) + 58px)) 18px max(14px, env(safe-area-inset-bottom));
+    padding: max(92px, calc(env(safe-area-inset-top) + 84px)) 18px max(28px, calc(env(safe-area-inset-bottom) + 16px));
   }
   .logo {
     font-size: min(24cqi, 104px);
   }
   .tagline {
-    margin: 0 auto;
+    margin: 28px auto 0;
     font-size: 15.5px;
   }
   .hero-space {
@@ -2810,32 +2783,14 @@ dialog h2 {
   }
   .title-actions {
     gap: 10px;
-    margin-top: 10px;
+    margin-top: 14px;
   }
   .btn-big {
     min-height: 52px;
     font-size: 19px;
   }
-  .how {
-    grid-template-columns: 1fr;
-    gap: 5px;
-    width: min(320px, 100%);
-    margin-top: 12px;
-  }
-  .how li {
-    flex-direction: row;
-    gap: 10px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    font-size: 13.5px;
-    text-align: left;
-  }
-  .how .icon {
-    width: 17px;
-    height: 17px;
-  }
   .title-foot {
-    margin-top: 12px;
+    margin-top: 18px;
     gap: 6px;
   }
   .pill {
@@ -3122,9 +3077,6 @@ dialog h2 {
   .tagline {
     margin: 0 auto 12px;
     font-size: 14px;
-  }
-  .how {
-    display: none;
   }
   .btn-big {
     min-height: 46px;
@@ -3642,4 +3594,76 @@ dialog h2 {
     transform: none;
     transition: none;
   }
+}
+
+/* ------------------------------------------------------------------ title: small type, status, info */
+
+:root {
+  --font-small: "Fredoka", "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+.tagline {
+  font-family: var(--font-small);
+  font-weight: 500;
+}
+/* The model status shows only while it loads or has failed; ready: nothing on the title. */
+.title-foot .loader {
+  gap: 10px;
+  padding: 0.5em 1.15em;
+  background: rgba(14, 38, 28, 0.62);
+  border: 1px solid rgba(255, 225, 140, 0.55);
+  box-shadow: 0 0 18px rgba(255, 211, 110, 0.25);
+  color: var(--cream);
+  font-family: var(--font-small);
+  font-size: 15px;
+}
+.loader .dot {
+  width: 9px;
+  height: 9px;
+  background: #ffe9a3;
+  box-shadow:
+    0 0 6px 2px #ffd36e,
+    0 0 16px 5px rgba(255, 211, 110, 0.55);
+}
+.loader[data-state="failed"] .dot {
+  background: #ffb48a;
+  box-shadow: 0 0 6px 2px #ff9d6b;
+}
+.loader[data-state="ready"] {
+  display: none;
+}
+.loader .load-bar {
+  left: 14px;
+  right: 14px;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+}
+.loader .load-fill {
+  background: linear-gradient(90deg, #ffd36e, #fff2b8);
+  box-shadow: 0 0 6px #ffd36e;
+}
+.loader .link {
+  color: #ffd36e;
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1.5px dotted #ffd36e;
+}
+.info {
+  font-family: var(--font-small);
+}
+.info h3 {
+  margin: 14px 0 4px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+.info p {
+  margin: 0;
+}
+.info-steps {
+  margin: 0;
+  padding-left: 1.3em;
+}
+.info .btn-quiet {
+  margin-top: 10px;
 }

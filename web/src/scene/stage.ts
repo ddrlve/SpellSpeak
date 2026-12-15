@@ -364,13 +364,13 @@ export class Stage {
   private applyMode(mode: StageMode, seconds: number): void {
     const portrait = this.camera.aspect < 0.9;
     const cfg = {
-      title: { catX: portrait ? 0 : -this.visW * 0.18, y: 1.9, lookY: portrait ? 1.0 : 1.35 },
+      title: { catX: portrait ? 0 : -this.visW * 0.12, y: 1.9, lookY: portrait ? 1.0 : 1.7 },
       // Wizard and friends centred in the free space left of the level panel.
       map: { catX: -this.visW * 0.21, y: 2.3, lookY: 2.1 },
       battle: { catX: this.catHome.x, y: 1.7, lookY: portrait ? 0.4 : 0.75 },
     }[mode];
     let { y, lookY } = cfg;
-    let scale = 1;
+    let scale = mode === "title" ? 1.4 : 1;
     if (this.area && mode !== "map") {
       // Put the feet just above the bottom of the free band and shrink the cast to fit in it.
       const h = window.innerHeight;
@@ -379,7 +379,7 @@ export class Stage {
       lookY = (2 * feet - 1) * half;
       y = lookY + 0.8;
       const band = ((this.area.bottom - this.area.top) / h) * 2 * half;
-      scale = THREE.MathUtils.clamp(band / 2.75, 0.45, 1.05);
+      scale = THREE.MathUtils.clamp(band / 2.75, 0.45, mode === "title" ? 1.25 : 1.05);
     }
     // On a tall narrow screen the height is not the limit, the width is: keep the witch and the
     // ghoul small enough that there is open ground between them for spells and attacks.
