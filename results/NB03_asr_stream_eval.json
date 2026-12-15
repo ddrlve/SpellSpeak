@@ -1,0 +1,58 @@
+{
+  "notebook": "NB03_asr_stream_eval",
+  "date": "2026-12-14T20:18:45+00:00",
+  "device": {
+    "name": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "threads": 2,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39"
+  },
+  "data": {
+    "source": "own clips",
+    "n_utterances": 396,
+    "speakers": 6
+  },
+  "metrics": {
+    "vosk_small": {
+      "n": 396.0,
+      "speakers": 6.0,
+      "wer": 0.5732323232323232,
+      "first_partial_s_median": 1.4390306585000872,
+      "first_partial_s_p95": 1.9490638422499047,
+      "stable_partial_s_median": 1.6118068504999883,
+      "stable_partial_s_p95": 2.3767821377500127,
+      "rtf_median": 0.27552868479961035,
+      "rtf_p95": 0.3165589314000954,
+      "empty_hyp": 9.0
+    },
+    "zipformer_greedy": {
+      "n": 396.0,
+      "speakers": 6.0,
+      "wer": 0.4722222222222222,
+      "first_partial_s_median": 1.5398633239999526,
+      "first_partial_s_p95": 2.137696329800042,
+      "stable_partial_s_median": 1.8366283679999924,
+      "stable_partial_s_p95": 2.138176174250077,
+      "rtf_median": 0.10743236179994256,
+      "rtf_p95": 0.11261737159997551,
+      "empty_hyp": 13.0
+    },
+    "zipformer_hotwords": {
+      "n": 396.0,
+      "speakers": 6.0,
+      "wer": 0.39141414141414144,
+      "first_partial_s_median": 1.5391147979999005,
+      "first_partial_s_p95": 2.1386568563000763,
+      "stable_partial_s_median": 1.8378257824999764,
+      "stable_partial_s_p95": 2.139337292499931,
+      "rtf_median": 0.11169417420005628,
+      "rtf_p95": 0.11455209009932332,
+      "empty_hyp": 9.0
+    }
+  },
+  "notes": "chunk=0.1s, real_time=True, threads=1, hotwords_score=1.5. Latencies are seconds from stream start (clip start), include leading silence. Biasing error: None. EdAcc not run. Kaggle CPU is not the laptop CPU.",
+  "versions": {
+    "sherpa-onnx": "2.0.4",
+    "vosk": "0.3.45",
+    "jiwer": "4.0.0"
+  }
+}
