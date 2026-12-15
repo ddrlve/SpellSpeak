@@ -115,10 +115,27 @@ export function bolt(from: THREE.Vector3, to: THREE.Vector3, color: THREE.Color,
  */
 export class Root {
   readonly mesh: THREE.Mesh<THREE.TubeGeometry, THREE.MeshStandardMaterial>;
+  /** A slightly fatter dark tube seen from inside, so the root keeps an outline on any backdrop. */
+  private readonly rim: THREE.Mesh<THREE.TubeGeometry, THREE.MeshBasicMaterial>;
   private readonly full: number;
 
-  constructor(points: THREE.Vector3[], radius: number, color = "#6b4a2e") {
+  constructor(points: THREE.Vector3[], radius: number, color = "#7d5333") {
     const curve = new THREE.CatmullRomCurve3(points);
+    this.mesh = new THREE.Mesh(
+      Root.tube(curve, radius),
+      // transparent: the backdrop is drawn in the transparent pass without depth, so an opaque root would be painted over by it (it looked like green background).
+      new THREE.MeshStandardMaterial({ color, emissive: "#3a2312", emissiveIntensity: 0.55, roughness: 0.9, flatShading: true, transparent: true }),
+    );
+    this.mesh.renderOrder = 3;
+    this.rim = new THREE.Mesh(Root.tube(curve, radius * 1.5), new THREE.MeshBasicMaterial({ color: "#2a190d", side: THREE.BackSide, transparent: true }));
+    this.rim.renderOrder = 3;
+    this.mesh.add(this.rim);
+    this.full = this.mesh.geometry.index!.count;
+    this.grow = 0;
+  }
+
+  /** A tube along the curve that thins towards its tip. */
+  private static tube(curve: THREE.CatmullRomCurve3, radius: number): THREE.TubeGeometry {
     const seg = 48;
     const radial = 6;
     const geo = new THREE.TubeGeometry(curve, seg, radius, radial, false);
@@ -132,16 +149,14 @@ export class Root {
       p.setXYZ(k, c.x + v.x, c.y + v.y, c.z + v.z);
     }
     geo.computeVertexNormals();
-    this.mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true }));
-    this.mesh.renderOrder = 3;
-    this.full = geo.index!.count;
-    this.grow = 0;
+    return geo;
   }
 
   set grow(v: number) {
     // Indices run ring by ring, so a partial range draws the root from the base.
     const n = Math.floor((THREE.MathUtils.clamp(v, 0, 1) * this.full) / 6) * 6;
     this.mesh.geometry.setDrawRange(0, n);
+    this.rim.geometry.setDrawRange(0, n);
     this.mesh.visible = n > 0;
     this.growValue = v;
   }
@@ -159,7 +174,8 @@ export function curlPath(base: THREE.Vector3, height: number, turns: number, rad
     const k = i / n;
     const a = phase + k * turns * Math.PI * 2;
     const r = radius * (1 - 0.35 * k) + (i === 0 ? radius * 0.5 : 0);
-    pts.push(new THREE.Vector3(base.x + Math.cos(a) * r, base.y - 0.15 + k * height, base.z + Math.sin(a) * r * 0.6));
+    // z stays in front of the sprite it wraps (never behind it), or the root would vanish into the ghoul.
+    pts.push(new THREE.Vector3(base.x + Math.cos(a) * r, base.y - 0.15 + k * height, base.z + r * 0.6 * (0.6 + 0.4 * Math.sin(a))));
   }
   return pts;
 }

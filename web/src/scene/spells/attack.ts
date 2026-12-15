@@ -8,7 +8,7 @@ import * as THREE from "three";
 import type { Actor } from "../actor";
 import type { SpellId } from "../../game/spells";
 import { bloomOnRoot, plants } from "./flora";
-import { bolt, boltPath, curlPath, disposeTree, ELEMENT_COLOR, glowSprite, ICE, picture, rand, ribbon, Root, swoosh, sunDisc, vortex, WHITE } from "./kit";
+import { bolt, boltPath, curlPath, disposeTree, ELEMENT_COLOR, glowSprite, ICE, picture, rand, ribbon, Root, swoosh, vortex, WHITE } from "./kit";
 import { place, tween } from "./pictures";
 import type { Scope } from "./scope";
 
@@ -158,19 +158,13 @@ const goldenSun: Attack = async (fx, power) => {
   seed.position.copy(from);
   await tween(seed.position, { x: above.x, y: above.y, z: above.z, duration: 0.55, ease: "power2.inOut" });
   fx.drop(seed);
-  const glow = fx.add(sunDisc());
-  glow.position.copy(above);
-  glow.scale.setScalar(size * 1.9);
   const sun = place(fx, "golden_sun/efek", above.clone().setZ(above.z + 0.05), size, [0.5, 0.5], 5);
   sun.scale.setScalar(0.2);
   gsap.to(sun.scale, { x: 1, y: 1, z: 1, duration: 0.6, ease: "back.out(1.8)" });
   const offSun = fx.tick((t, dt) => {
-    glow.material.uniforms.uTime.value = t;
     sun.turn += dt * 0.4;
     if (!gsap.isTweening(sun.scale)) sun.scale.setScalar(1 + 0.03 * Math.sin(t * 3));
   });
-  // Soft light, so the sun itself shows.
-  gsap.to(glow.material.uniforms.uAmt, { value: 0.5, duration: 0.5, ease: "power2.out" });
   h.flash(GOLD, 0.14, 1.2);
   if (g) {
     // Melting: warm light, the ghoul sags, and meltwater drips off it.
@@ -191,9 +185,8 @@ const goldenSun: Attack = async (fx, power) => {
   // The sun sets: it shrinks away with its light.
   gsap.to(sun.scale, { x: 0.2, y: 0.2, duration: 0.6, ease: "back.in(1.6)" });
   gsap.to(sun, { alpha: 0, duration: 0.6, ease: "power2.in" });
-  await tween(glow.material.uniforms.uAmt, { value: 0, duration: 0.6 });
+  await fx.wait(0.6);
   offSun();
-  fx.drop(glow);
   fx.drop(sun);
 };
 
@@ -446,7 +439,7 @@ const rootsBind: Attack = async (fx, power) => {
   const n = 4 + Math.round(2 * power);
   for (let i = 0; i < n; i++) {
     const path = curlPath(at, tall * rand(0.8, 1.1), rand(0.5, 0.85), w, (i / n) * Math.PI * 2);
-    const r = new Root(path, rand(0.07, 0.11));
+    const r = new Root(path, rand(0.1, 0.15) * Math.max(S, 0.75));
     roots.push(r);
     fx.add(r.mesh);
     blooms.push(bloomOnRoot(fx, r, path, bloomSize, { flowers: 1, leaves: 2, frontZ: at.z }));
