@@ -355,6 +355,8 @@ export class Stage {
     }
   }
   private actorTint = MOODS.dusk.actor;
+  /** 0.72 to 1: how far the friends stand from the wizard; on the title they tuck in closer so the group can stay big. */
+  private spread = 1;
 
   setMode(mode: StageMode): void {
     this.mode = mode;
@@ -385,6 +387,7 @@ export class Stage {
     // ghoul small enough that there is open ground between them for spells and attacks.
     if (portrait && mode === "battle") scale = Math.min(scale, this.visW * 0.145);
     let catX = cfg.catX;
+    this.spread = 1;
     if (mode === "title" && this.companionLimit !== null) ({ catX, scale } = this.fitBesideText(catX, scale));
     this.actorScale = scale;
     gsap.to(this.rig, { y, lookY, duration: seconds, ease: "power2.inOut", overwrite: "auto" });
@@ -411,10 +414,18 @@ export class Stage {
     const catHalf = this.cat.width / 2;
     const bunny = this.companions.get("bunny");
     const fox = this.companions.get("fox");
-    const right = Math.max(catHalf, bunny ? COMPANION_X.bunny + bunny.width / 2 : 0);
-    const left = Math.max(catHalf, fox ? -COMPANION_X.fox + fox.width / 2 : 0);
     const room = limitX - leftX;
+    this.spread = 1;
     if (room <= 0) return { catX, scale };
+    const extent = (k: number) => ({
+      right: Math.max(catHalf, bunny ? COMPANION_X.bunny * k + bunny.width / 2 : 0),
+      left: Math.max(catHalf, fox ? -COMPANION_X.fox * k + fox.width / 2 : 0),
+    });
+    // Friends stand closer (down to 72%) before the whole group has to shrink: the wizard stays about as big as when she is alone.
+    let k = 1;
+    while (k > 0.72 && room / (extent(k).left + extent(k).right) < scale) k -= 0.05;
+    this.spread = k;
+    const { left, right } = extent(k);
     scale = Math.max(0.55, Math.min(scale, room / (left + right)));
     catX = Math.max(Math.min(catX, limitX - right * scale), leftX + left * scale);
     return { catX, scale };
@@ -430,7 +441,7 @@ export class Stage {
       // Spacing is measured on screen at the wizard's depth; the friends stand a bit
       // behind, so push their x out by the depth ratio to keep the same gap anywhere.
       const depth = (this.rig.z - COMPANION_Z[kind]) / this.rig.z;
-      const x = THREE.MathUtils.clamp((catX + COMPANION_X[kind] * scale) * depth, -edge, edge);
+      const x = THREE.MathUtils.clamp((catX + COMPANION_X[kind] * this.spread * scale) * depth, -edge, edge);
       gsap.to(a.root.position, { x, duration: seconds, ease: "power2.inOut" });
       // overwrite: a refit fired on the way out of a screen (title cleanup) must not win over the next mode,
       // or the friends fade back in, full size, during battle.
@@ -451,7 +462,7 @@ export class Stage {
       if (this.companions.has(kind)) continue;
       const a = new Actor(this.tex.get(`friend_${kind}`)!, this.glow, { height: COMPANION_HEIGHT, sway: 0.03, breath: 0.03, groundCut: false, phase: kind === "fox" ? 1.7 : 0.6 });
       a.setFace(FRIEND_FACES[kind]);
-      a.root.position.set(this.catTargetX + COMPANION_X[kind] * this.actorScale, 0, COMPANION_Z[kind]);
+      a.root.position.set(this.catTargetX + COMPANION_X[kind] * this.spread * this.actorScale, 0, COMPANION_Z[kind]);
       a.material.uniforms.uTint.value.set(this.actorTint);
       a.root.scale.setScalar(this.actorScale);
       a.opacity = this.mode === "battle" ? 0 : 1;
