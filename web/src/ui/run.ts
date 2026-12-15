@@ -603,7 +603,7 @@ export function runScreen(root: HTMLElement, chapterIndex: number): () => void {
     foe.hidden = true;
     me.hidden = true;
     paint();
-    await app.stage.catFall();
+    await app.stage.catFall(() => sfx.vanish());
     if (!alive) return;
     await app.stage.ghoulFlee();
     if (!alive) return;

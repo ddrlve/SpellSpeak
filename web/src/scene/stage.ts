@@ -763,22 +763,56 @@ export class Stage {
       .to(g.root.position, { x: this.ghoulHome.x, duration: this.reduced ? 0 : 0.55, ease: "power2.out" }, "+=0.15");
   }
 
-  /** The witch ran out of HP: she topples over and sinks a little. The run is lost. */
-  async catFall(): Promise<void> {
+  /**
+   * The witch ran out of HP: she flinches back with her eyes shut, trembles a moment, then
+   * rises a little and dissolves into golden sparks, the way a ghoul does. The run is lost.
+   * No squash or stretch (they warp the flat sprite). `onVanish` fires as she starts to fade.
+   */
+  async catFall(onVanish?: () => void): Promise<void> {
     const cat = this.cat;
     this.castTimer?.kill();
-    gsap.killTweensOf(cat, "squash,lean,shiftX,tilt,lift,sink");
-    this.shake(0.14);
-    this.particles.burst(cat.pointAt(0.5, 0.6), AMBER, 20, 2, 0.18);
+    gsap.killTweensOf(cat, "squash,lean,shiftX,tilt,lift,sink,shut,dissolve,flash,jitter");
+    this.shake(0.12);
+    this.particles.burst(cat.pointAt(0.5, 0.6), AMBER, 14, 1.8, 0.16);
+    gsap.fromTo(cat, { flash: 0.8 }, { flash: 0, duration: this.reduced ? 0.15 : 0.25, ease: "power2.out" });
+    cat.shut = 1;
+    if (this.reduced) {
+      onVanish?.();
+      await gsap.to(cat, { dissolve: 1, duration: 0.5, ease: "power1.in" });
+      return;
+    }
+    // Sparks rise from the body while it dissolves.
+    const sparks = { t: 0 };
+    const startSparks = () =>
+      gsap.to(sparks, {
+        t: 1,
+        duration: 1.2,
+        ease: "none",
+        onUpdate: () => {
+          const p = cat.pointAt(0.25 + Math.random() * 0.5, 0.15 + Math.random() * 0.7);
+          this.particles.emit(p, new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.7, 0), AMBER, 0.14, 0.7, -0.3);
+        },
+      });
     await gsap
       .timeline()
-      .to(cat, { squash: 0.18, lean: 0.2, duration: this.reduced ? 0 : 0.18, ease: "power2.out" })
-      .to(cat, { tilt: 0.55, squash: 0.1, sink: 0.25, duration: this.reduced ? 0 : 0.7, ease: "bounce.out" });
+      .to(cat, { lean: 0.14, shiftX: -0.1, duration: 0.22, ease: "power2.out" })
+      .to(cat, { jitter: 0.025, lean: 0.08, shiftX: -0.06, duration: 0.3, ease: "sine.inOut" })
+      .call(() => {
+        cat.jitter = 0;
+        onVanish?.();
+        startSparks();
+      })
+      .to(cat, { dissolve: 1, lift: 0.55, lean: 0, shiftX: 0, duration: 1.1, ease: "power1.inOut" });
   }
 
   /** Back on her feet, for the next run. */
   catRecover(): void {
-    gsap.to(this.cat, { tilt: 0, squash: 0, lean: 0, sink: 0, duration: 0.5, ease: "back.out(2)" });
+    const cat = this.cat;
+    gsap.killTweensOf(cat, "dissolve,shut,flash,jitter");
+    cat.jitter = 0;
+    gsap.to(cat, { tilt: 0, squash: 0, lean: 0, sink: 0, lift: 0, shiftX: 0, duration: 0.5, ease: "back.out(2)" });
+    // She forms again out of the same sparks.
+    gsap.to(cat, { dissolve: 0, shut: 0, duration: 0.5, ease: "power2.out" });
   }
 
   /** The ghoul is weakened but stays; practise the amber words to finish it. */

@@ -209,6 +209,12 @@ export const sfx = {
     [12, 16, 19, 24].forEach((s, i) => tone(note(s), 0.1 + i * 0.1, 0.5, 0.028, { attack: 0.02 }));
     tone(note(0), 0.05, 0.9, 0.04, { to: note(12), attack: 0.2 });
   },
+  /** The witch lost and dissolves into sparks: a soft, falling sparkle. */
+  vanish(): void {
+    noise(0, 1.0, 0.03, { filter: "bandpass", from: 3200, to: 600, q: 1.1, attack: 0.06 });
+    [24, 19, 16, 12, 7].forEach((s, i) => tone(note(s), i * 0.11, 0.55, 0.026, { attack: 0.015 }));
+    tone(note(0), 0, 1.1, 0.035, { type: "triangle", to: note(-12), attack: 0.15 });
+  },
   /** The ghoul lunges at the witch. */
   lunge(): void {
     noise(0, 0.32, 0.055, { filter: "bandpass", from: 250, to: 1500, q: 1.1, attack: 0.18 });

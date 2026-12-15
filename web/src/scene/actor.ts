@@ -193,6 +193,8 @@ export class Actor {
   spin = 0;
   /** 0 to 1: how far the body has sunk into the ground. */
   sink = 0;
+  /** 0 to 1: eyes held shut (a witch that lost), on top of the idle blink. */
+  shut = 0;
   /** Fast random shake of the body (electric shock, fear), in world units. */
   jitter = 0;
   /** Current height of the smooth hover bob, for UI that floats with the actor (no shake in it). */
@@ -357,7 +359,7 @@ export class Actor {
   update(t: number): void {
     const o = this.opts;
     this.material.uniforms.uTime.value = t;
-    if (this.hasEyes) this.material.uniforms.uBlink.value = this.blink(t);
+    if (this.hasEyes) this.material.uniforms.uBlink.value = Math.max(this.blink(t), this.shut);
     if (this.material.uniforms.uAlive.value > 0) {
       this.material.uniforms.uHead.value = Math.sin(t * 0.9 + o.phase) * 0.03 + Math.sin(t * 0.37) * 0.025 + this.tilt + this.look;
     }
@@ -377,7 +379,8 @@ export class Actor {
     const air = hover + this.lift;
     const s = this.width * 0.8 * (1 - Math.min(0.5, air * 0.25));
     this.shadow.scale.set(s, s * 0.3, 1);
-    (this.shadow.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - Math.min(0.6, air * 0.3)) * this.material.uniforms.uOpacity.value;
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity =
+      0.42 * (1 - Math.min(0.6, air * 0.3)) * this.material.uniforms.uOpacity.value * (1 - this.material.uniforms.uDissolve.value);
 
     // The aura breathes slowly (about 4.5 s a cycle, ±15%).
     const strength = this.aura.strength * (0.85 + 0.15 * Math.sin(t * 1.4 + o.phase));
