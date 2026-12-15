@@ -1,0 +1,87 @@
+{
+  "notebook": "NB01_pretrained_phoneme_eval",
+  "date": "2026-12-14T21:36:28+00:00",
+  "device": {
+    "name": "Tesla T4",
+    "threads": 4,
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39"
+  },
+  "data": {
+    "source": "own clips + CMU ARCTIC US speakers",
+    "n_utterances": 516,
+    "speakers": 10,
+    "native_speakers": [
+      "bdl",
+      "slt",
+      "clb",
+      "rms"
+    ],
+    "native_per_speaker": 30,
+    "own_ref_tokens_not_in_vocab": []
+  },
+  "metrics": {
+    "native_cmu_arctic_fp32": {
+      "n": 120,
+      "speakers": 4,
+      "per_corpus": 0.07217662043589018,
+      "per_norm_corpus": 0.07047834701386924,
+      "S": 207,
+      "D": 23,
+      "I": 25,
+      "N": 3533,
+      "infer_ms_median": 48.60809249993281,
+      "infer_ms_p95": 65.57330099992669,
+      "rtf_median": 0.015794112558341594,
+      "rtf_p95": 0.021009500701071628
+    },
+    "own_cpu_fp32": {
+      "n": 396,
+      "speakers": 6,
+      "per_corpus": 0.3840877914951989,
+      "per_norm_corpus": 0.37517146776406035,
+      "S": 404,
+      "D": 117,
+      "I": 39,
+      "N": 1458,
+      "infer_ms_median": 624.7949989999881,
+      "infer_ms_p95": 697.4786790000138,
+      "rtf_median": 0.24991799959999525,
+      "rtf_p95": 0.27899147160000554
+    },
+    "own_cpu_int8": {
+      "n": 396,
+      "speakers": 6,
+      "per_corpus": 0.39711934156378603,
+      "per_norm_corpus": 0.3888888888888889,
+      "S": 421,
+      "D": 115,
+      "I": 43,
+      "N": 1458,
+      "infer_ms_median": 441.5559320000284,
+      "infer_ms_p95": 485.8750874999771,
+      "rtf_median": 0.17662237280001136,
+      "rtf_p95": 0.19435003499999084
+    },
+    "own_t4_fp32": {
+      "n": 396,
+      "speakers": 6,
+      "per_corpus": 0.3840877914951989,
+      "per_norm_corpus": 0.37517146776406035,
+      "S": 404,
+      "D": 117,
+      "I": 39,
+      "N": 1458,
+      "infer_ms_median": 36.061357499988844,
+      "infer_ms_p95": 36.864929999993024,
+      "rtf_median": 0.014424542999995536,
+      "rtf_p95": 0.01474597199999721
+    },
+    "int8_verdict": null
+  },
+  "notes": "Greedy CTC, no LM, decode from backend/jalur_b.py. Strict and normalized PER (backend/per.py normalize). CPU threads=4. Kaggle CPU is not the laptop CPU. Seed=0. Native = sentences, own = single words.",
+  "versions": {
+    "torch": "2.11.0+cu130",
+    "transformers": "5.20.2",
+    "phonemizer": "3.6.0"
+  }
+}
