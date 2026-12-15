@@ -2139,6 +2139,29 @@ dialog {
   aspect-ratio: 16 / 10;
   overflow: visible;
 }
+/* The grid column must stay as wide as the hero. Left to size itself it grew to fit the three pictures,
+   started at the hero's left edge and pushed the group to the right of the rays and the text. */
+.fr-ending {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* On a phone the three pictures are sized from the screen width, so the group fits and stays centred. */
+@media (max-width: 720px) {
+  .fr-ending {
+    width: min(320px, 82vw);
+  }
+  .fr-ending .fr-trio .fr-friend {
+    height: auto;
+  }
+  .fr-ending .fr-trio .fr-cat {
+    width: 43vw;
+  }
+  .fr-ending .fr-trio .fr-side:first-child {
+    width: 27vw;
+  }
+  .fr-ending .fr-trio .fr-side:last-child {
+    width: 23.5vw;
+  }
+}
 .fr-trio {
   position: relative;
   display: flex;
