@@ -427,6 +427,8 @@ export class Stage {
     this.spread = k;
     const { left, right } = extent(k);
     scale = Math.max(0.55, Math.min(scale, room / (left + right)));
+    // With friends the group sits a little further right (the clamp below still keeps it clear of the text).
+    if (bunny || fox) catX += this.visW * 0.07;
     catX = Math.max(Math.min(catX, limitX - right * scale), leftX + left * scale);
     return { catX, scale };
   }

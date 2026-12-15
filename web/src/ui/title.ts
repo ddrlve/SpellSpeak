@@ -130,7 +130,7 @@ export function titleScreen(root: HTMLElement): () => void {
     cancelAnimationFrame(limitFrame);
     limitFrame = requestAnimationFrame(() => {
       const left = Math.min(...textParts.map((el) => el.getBoundingClientRect().left));
-      app.stage.setCompanionLimit(left > window.innerWidth * 0.3 ? Math.round(left - 12) : null);
+      app.stage.setCompanionLimit(left > window.innerWidth * 0.3 ? Math.round(left + 40) : null);
     });
   };
   const limitRo = new ResizeObserver(updateLimit);
