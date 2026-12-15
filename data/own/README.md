@@ -65,4 +65,4 @@ Enter means "said exactly as asked"; otherwise type the English words you heard 
 
 ## Where the data is used
 
-The Kaggle notebooks NB01, NB03 and NB04 read this folder. Upload its content as a private Kaggle Dataset named `spellspeak-own-clips`. See `docs/RUNNING.md`.
+The Kaggle notebooks NB01, NB03 and NB04 read this folder. Its content (6 speakers, 732 clips: 396 single words + 336 spell lines) is uploaded as a private [Kaggle Dataset](https://kaggle.com/datasets/17ceebe95658fae0a8f91c1075f886f5f699266abaa66eba4460127cfd0dc308). See `docs/RUNNING.md`.

@@ -92,7 +92,7 @@ Bringing Jalur B into the browser is still open (see [docs/ROADMAP.md](docs/ROAD
 | Jalur A in the browser | Works. `npm run check:asr` compares it with the Python pipeline on reference clips |
 | Jalur B (phonemes, PER) | Works in the Python backend. Not in the browser yet |
 | VAD parameters (Python backend) | Placeholders, not calibrated yet |
-| Own recordings | Being recorded by the team (`backend/record_clips.py`, consent first) |
+| Own recordings | 6 consenting speakers (S01 to S06), 732 clips: 396 single words + 336 spell lines (`data/own/`, [Kaggle dataset](https://kaggle.com/datasets/17ceebe95658fae0a8f91c1075f886f5f699266abaa66eba4460127cfd0dc308)) |
 | User testing | Planned, see [docs/USER_TESTING.md](docs/USER_TESTING.md) |
 
 No accuracy, WER, PER or latency numbers are reported in this README. They appear only in files in `results/`
@@ -154,6 +154,7 @@ results/   JSON and CSV written by notebooks and scripts
 | Source code | [github.com/ddrlve/SpellSpeak](https://github.com/ddrlve/SpellSpeak) |
 | Browser ASR model (Kroko streaming zipformer, CC-BY-SA 4.0) | [Banafo/Kroko-ASR](https://huggingface.co/Banafo/Kroko-ASR), [sherpa-onnx conversion](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06) |
 | Python backend ASR model (streaming zipformer) | [sherpa-onnx-streaming-zipformer-en-2023-06-26](https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26) |
+| Own recordings on Kaggle (6 speakers, 732 clips) | [Kaggle dataset](https://kaggle.com/datasets/17ceebe95658fae0a8f91c1075f886f5f699266abaa66eba4460127cfd0dc308) |
 | Phoneme model | [facebook/wav2vec2-lv-60-espeak-cv-ft](https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft) |
 | Voice activity detection (Python backend) | [Silero VAD](https://github.com/snakers4/silero-vad) |
 | ASR engine | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) |
