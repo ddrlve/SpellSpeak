@@ -518,7 +518,7 @@ export class Stage {
     this.removeActor(this.ghoul);
     const tex = this.tex.get(`ghoul_${index}`)!;
     const img = tex.image as { width: number; height: number };
-    const g = new Actor(tex, this.glow, { height: img.height / img.width > 1.6 ? 2.3 : 1.9, sway: 0.03, breath: 0.03, hover: 0.25 });
+    const g = new Actor(tex, this.glow, { height: img.height / img.width > 1.6 ? 2.3 : 1.9, sway: 0.03, breath: 0.03, hover: 0.25, groundCut: false });
     const start = this.ghoulHome.clone().add(new THREE.Vector3(1.6, 0, -9));
     g.root.position.copy(start);
     g.material.uniforms.uTint.value.set(this.actorTint);
